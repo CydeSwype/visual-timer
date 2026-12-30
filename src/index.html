@@ -1,6 +1,6 @@
 <html>
 <head>
-    <title>Task Timer</title>
+    <title>KeyTimer</title>
     <meta charset="UTF-8">
     <link rel="stylesheet" href="styles.css"/>
     <link rel="stylesheet" href="music.css"/>
@@ -11,8 +11,19 @@
         <div class="settings-card">
         <h2>Settings</h2>
         <div class="settings-row">
+            <label for="config_mode">Mode (sets the options below; you can still change each one):</label>
+            <select class="config_el" name="mode" id="config_mode">
+                <option value="focus">Focus: tasks, points and streaks</option>
+                <option value="classroom">Classroom: repeating alarm, on-screen buttons, no points</option>
+            </select>
+        </div>
+        <div class="settings-row">
             <label for="config_ding">Ding on timer complete:</label>
             <input type="checkbox" class="checkbox config_el" name="ding" id="config_ding" checked="true"/>
+        </div>
+        <div class="settings-row">
+            <label for="config_repeat_alarm">Repeat ding every 5 seconds for a minute:</label>
+            <input type="checkbox" class="checkbox config_el" name="repeat_alarm" id="config_repeat_alarm"/>
         </div>
         <div class="settings-row">
             <label for="config_custom_audio">Custom ding sound:</label>
@@ -88,7 +99,7 @@
                 </div>
                 <div class="shortcut-item">
                     <span class="shortcut-key">1-999</span>
-                    <span class="shortcut-desc">Set timer for [1-999] mins (Enter to start)</span>
+                    <span class="shortcut-desc">Set timer for [1-999] mins (Enter to start). Use : or h for hours, e.g. 1:30 or 3h23</span>
                 </div>
                 <div class="shortcut-item">
                     <span class="shortcut-key">R</span>
@@ -149,6 +160,7 @@
             <span id="timer-value" style="color:#000">---</span>
         </div>
         <div id="timer-description"></div>
+        <div id="hint"></div>
         <div id="gamification-panel">
             <div id="points-display">Today: 0 pts</div>
             <div id="streak-display">&#128293; 0 day streak</div>

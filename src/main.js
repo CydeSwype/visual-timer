@@ -87,15 +87,22 @@ var is_task_timer_running = false;
 var show_scoring = true;
 var show_hover_controls = false;
 
+// Dates for points and streaks use the user's local calendar day (YYYY-MM-DD),
+// so evening work isn't counted toward the next day as it was with UTC dates.
+function local_date_string(date) {
+  const d = date || new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
 function get_today_date_string() {
-  const today = new Date();
-  return today.toISOString().split('T')[0];
+  return local_date_string(new Date());
 }
 
 // For testing purposes - allows simulating different dates
 function get_test_date_string(date) {
   if (date) {
-    return date.toISOString().split('T')[0];
+    return local_date_string(date);
   }
   return get_today_date_string();
 }
@@ -185,13 +192,13 @@ function calculate_streak() {
   let daily_points = data.daily_points || {};
   let streak = 0;
   let d = new Date();
-  let today_str = d.toISOString().split('T')[0];
+  let today_str = local_date_string(d);
   // If today hasn't reached the threshold, start from yesterday
   if ((daily_points[today_str] || 0) < daily_points_threshold) {
     d.setDate(d.getDate() - 1);
   }
   for (let i = 0; i < 365; i++) {
-    let ds = d.toISOString().split('T')[0];
+    let ds = local_date_string(d);
     if ((daily_points[ds] || 0) >= daily_points_threshold) {
       streak++;
       d.setDate(d.getDate() - 1);
@@ -238,7 +245,7 @@ function award_point() {
   // Check if the date has changed since we last awarded a point
   const current_date = get_today_date_string();
   if (points_last_award_time) {
-    const last_award_date = new Date(points_last_award_time).toISOString().split('T')[0];
+    const last_award_date = local_date_string(new Date(points_last_award_time));
     if (current_date !== last_award_date) {
       // Date has changed, reset points for new day
       console.log(`Date changed from ${last_award_date} to ${current_date}, resetting points`);
@@ -263,7 +270,7 @@ function start_points_tracking() {
   // Check if the date has changed since we last tracked points
   const current_date = get_today_date_string();
   if (points_last_award_time) {
-    const last_award_date = new Date(points_last_award_time).toISOString().split('T')[0];
+    const last_award_date = local_date_string(new Date(points_last_award_time));
     if (current_date !== last_award_date) {
       // Date has changed, reset points for new day
       console.log(`Date changed from ${last_award_date} to ${current_date}, resetting points in start_points_tracking`);
@@ -324,6 +331,25 @@ function update_fill() {
   }
 }
 
+var repeat_alarm = false;
+var REPEAT_ALARM_EVERY_SECONDS = 5;
+var REPEAT_ALARM_SECONDS = 60;
+
+function play_alarm_sound() {
+  if (!play_audio_on_complete) return;
+  var audio;
+  if (custom_audio_file) {
+    // Use custom audio file if available
+    audio = new Audio(custom_audio_file);
+  } else {
+    // Fall back to default ding.mp3
+    audio = new Audio("ding.mp3");
+  }
+  audio.volume = 1;
+  var played = audio.play();
+  if (played && played.catch) played.catch(function () {});
+}
+
 function timer_complete() {
   timer_clear_interval(interval);
   interval = null;
@@ -332,21 +358,21 @@ function timer_complete() {
   stop_points_tracking();
   is_task_timer_running = false;
 
-  if (play_audio_on_complete) {
-    var audio;
-    if (custom_audio_file) {
-      // Use custom audio file if available
-      audio = new Audio(custom_audio_file);
-    } else {
-      // Fall back to default ding.mp3
-      audio = new Audio("ding.mp3");
-    }
-    audio.play();
-  }
+  play_alarm_sound();
+  onboarding_on_timer_complete();
 
   timer_complete_interval = timer_set_interval(function () {
     // Increment overtime counter
     overtime_seconds++;
+
+    // Optional repeating alarm: ring again every few seconds for the first minute
+    if (
+      repeat_alarm &&
+      overtime_seconds <= REPEAT_ALARM_SECONDS &&
+      overtime_seconds % REPEAT_ALARM_EVERY_SECONDS === 0
+    ) {
+      play_alarm_sound();
+    }
 
     // Update timer display with negative time
     update_timer(-overtime_seconds);
@@ -482,12 +508,41 @@ function reset_timer() {
   timer_is_complete = 0;
 }
 
+// Typed timer input can be minutes ("25"), hours and minutes with a colon
+// ("1:30") or with an h ("3h23"). Returns total minutes, capped at 999.
+var MAX_TIMER_MINUTES = 999;
+
+function parse_timer_input(text) {
+  text = String(text || "").trim().toLowerCase();
+  var sep = text.indexOf(":") !== -1 ? ":" : text.indexOf("h") !== -1 ? "h" : null;
+  var minutes;
+  if (sep) {
+    var parts = text.split(sep);
+    var hours = parseFloat(parts[0]) || 0;
+    var mins = parseFloat((parts[1] || "").replace("m", "")) || 0;
+    minutes = hours * 60 + mins;
+  } else {
+    minutes = parseFloat(text) || 0;
+  }
+  return Math.min(minutes, MAX_TIMER_MINUTES);
+}
+
+function describe_timer_input(text) {
+  var total = parse_timer_input(text);
+  var has_hours = /[:h]/i.test(String(text));
+  if (!has_hours) return text + " mins";
+  var h = Math.floor(total / 60);
+  var m = Math.round(total - h * 60);
+  return text + " = " + h + "h " + m + "m";
+}
+
 function show_input_minutes() {
-  ui_doc().querySelector("#input-minutes").innerHTML = input_minutes + " mins";
+  ui_doc().querySelector("#input-minutes").textContent = describe_timer_input(input_minutes);
   ui_doc().querySelector("#input-minutes").style.display = "flex";
 }
 
 function open_config() {
+  hide_hint();
   // store the window size and location so we can restore it after the user is done with the config view
   save_current_window_size();
 
@@ -525,6 +580,7 @@ function save_current_window_size() {
 }
 
 function open_task() {
+  hide_hint();
   // store the window size and location so we can restore it after the user is done with the config view
   save_current_window_size();
 
@@ -619,7 +675,8 @@ function catch_keypress(e) {
 
   // start new timer
   if (e.key == "Enter" || e.key == "Return") {
-    set_timer(input_minutes);
+    onboarding_on_timer_set();
+    set_timer(parse_timer_input(input_minutes));
     reset_and_restart_timer();
     ui_doc().querySelector("#input-minutes").style.display = "none";
     input_minutes = "";
@@ -631,6 +688,12 @@ function catch_keypress(e) {
     timer_clear_interval(interval);
     interval = null;
     input_minutes += e.key;
+    show_input_minutes();
+  }
+
+  // hours separator: "1:30" or "1h30" means 1 hour 30 minutes
+  if ((e.key == ":" || e.key == "h" || e.key == "H") && /^[0-9]+$/.test(input_minutes)) {
+    input_minutes += e.key == ":" ? ":" : "h";
     show_input_minutes();
   }
 
@@ -679,8 +742,12 @@ function next_task() {
   console.log("task_description", task_description);
 
   // find the current task by matching the description text to the item in the task list
-  var current_task_description = ui_doc().querySelector(
-    "#tasks .task .start[description='" + task_description + "']",
+  // Compare attributes directly so task names with quotes or apostrophes still match
+  var current_task_description = Array.prototype.find.call(
+    ui_doc().querySelectorAll("#tasks .task .start"),
+    function (el) {
+      return el.getAttribute("description") === task_description;
+    },
   );
   if (current_task_description) {
     var current_task = current_task_description.parentNode;
@@ -881,6 +948,17 @@ function restore_config() {
       }
       update_gamification_panel();
 
+      // restore mode (focus or classroom)
+      if (config["mode"] && ui_doc().getElementById("config_mode")) {
+        ui_doc().getElementById("config_mode").value = config["mode"];
+      }
+
+      // restore repeat_alarm (default off)
+      repeat_alarm = config["repeat_alarm"] === true;
+      if (ui_doc().getElementById("config_repeat_alarm")) {
+        ui_doc().getElementById("config_repeat_alarm").checked = repeat_alarm;
+      }
+
       // restore show_hover_controls
       if (typeof config["show_hover_controls"] === 'undefined') {
         show_hover_controls = false;
@@ -960,6 +1038,8 @@ function save_config() {
         show_scoring = o.checked;
       } else if (o.name === "show_hover_controls") {
         show_hover_controls = o.checked;
+      } else if (o.name === "repeat_alarm") {
+        repeat_alarm = o.checked;
       } else if (o.name === "resurface_existing_window") {
         // Sync with chrome.storage.local for background script access
         if (window.chrome && window.chrome.runtime && window.chrome.runtime.id) {
@@ -1044,7 +1124,8 @@ function add_task(new_task_name, new_task_estimate, save = true) {
   var new_task = task_template.cloneNode(true);
   task_id = ui_doc().querySelectorAll("#tasks .task .start").length;
   new_task.classList.remove("template");
-  new_task.querySelector(".name").innerHTML =
+  // Task names are shown as plain text, never parsed as HTML
+  new_task.querySelector(".name").textContent =
     new_task_estimate + " - " + new_task_name;
   new_task.querySelector(".start").setAttribute("minutes", new_task_estimate);
   new_task.querySelector(".start").setAttribute("description", new_task_name);
@@ -1110,6 +1191,7 @@ function process_add_task_form() {
       var new_task_estimate = temp[0].trim();
     }
     add_task(new_task_name, new_task_estimate);
+    onboarding_on_task_added();
   }
 
   // make sure the newly added buttons have functioning start and remove buttons
@@ -1277,6 +1359,13 @@ function hookup_task_buttons() {
 }
 
 function init() {
+  var mode_select = ui_doc().querySelector("#config_mode");
+  if (mode_select) {
+    mode_select.addEventListener("change", function () {
+      apply_mode_preset(mode_select.value);
+    });
+  }
+
   // attach methods to page objects (since we're not allowed to do inline method calls from the HTML file)
   ui_doc()
     .querySelector("#close_task_list_button")
@@ -1415,6 +1504,116 @@ var task_is_showing = 0;
 var play_audio_on_complete = 1;
 var custom_audio_file = null;
 
+
+// --- First-run walkthrough and modes ---
+// A few one-time hints teach the main features by doing: start a timer,
+// then the task list, then the > key. Progress is kept in localStorage.
+var ONBOARDING_KEY = "onboarding";
+var hint_timeout = null;
+
+function onboarding_state() {
+  try {
+    return JSON.parse(localStorage.getItem(ONBOARDING_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function onboarding_mark(step) {
+  var state = onboarding_state();
+  state[step] = true;
+  localStorage.setItem(ONBOARDING_KEY, JSON.stringify(state));
+}
+
+function show_hint(text, ms) {
+  var hint = ui_doc().getElementById("hint");
+  if (!hint) return;
+  hint.textContent = text;
+  hint.style.display = "flex";
+  clearTimeout(hint_timeout);
+  if (ms) {
+    hint_timeout = setTimeout(hide_hint, ms);
+  }
+}
+
+function hide_hint() {
+  var hint = ui_doc().getElementById("hint");
+  if (hint) hint.style.display = "none";
+  clearTimeout(hint_timeout);
+}
+
+// Returns true when this is a brand-new user who hasn't started a timer yet.
+function onboarding_start() {
+  var state = onboarding_state();
+  var is_new_user = !localStorage.getItem("config") && !state.timer_set;
+  var has_tasks = false;
+  try {
+    has_tasks = (JSON.parse(localStorage.getItem("tasks")) || []).length > 0;
+  } catch (e) {}
+
+  // People who already use the task list don't need its tips
+  if (has_tasks) {
+    onboarding_mark("tasks_tip");
+    onboarding_mark("next_tip");
+  }
+
+  if (is_new_user) {
+    show_hint("Type minutes, like 25, then Enter. Teacher? Press ? for Classroom mode.");
+    return true;
+  }
+  onboarding_mark("timer_set");
+  return false;
+}
+
+function onboarding_on_timer_set() {
+  if (!onboarding_state().timer_set) {
+    onboarding_mark("timer_set");
+    hide_hint();
+  }
+}
+
+function onboarding_on_timer_complete() {
+  if (!onboarding_state().tasks_tip) {
+    onboarding_mark("tasks_tip");
+    show_hint("Tip: press T to plan tasks, like \"25 - Write report\".", 15000);
+  }
+}
+
+function onboarding_on_task_added() {
+  if (!onboarding_state().next_tip) {
+    onboarding_mark("next_tip");
+    var toast = ui_doc().getElementById("toast");
+    if (!toast) return;
+    var original = toast.textContent;
+    toast.textContent = "Tip: click start on a task. Press > when you finish to start the next one.";
+    toast.style.display = "block";
+    toast.style.opacity = "1";
+    setTimeout(function () {
+      toast.style.opacity = "0";
+      setTimeout(function () {
+        toast.style.display = "none";
+        toast.textContent = original;
+      }, 1000);
+    }, 6000);
+  }
+}
+
+// Modes are presets: picking one sets a few settings, which the user can
+// still change one by one afterwards.
+var MODE_PRESETS = {
+  focus: { show_scoring: true, repeat_alarm: false, show_hover_controls: false },
+  classroom: { show_scoring: false, repeat_alarm: true, show_hover_controls: true },
+};
+
+function apply_mode_preset(mode) {
+  var preset = MODE_PRESETS[mode];
+  if (!preset) return;
+  Object.keys(preset).forEach(function (name) {
+    var el = ui_doc().getElementById("config_" + name);
+    if (el) el.checked = preset[name];
+  });
+}
+
 // designed to be initiated after page loads in index.html
 window.onload = function () {
   document.onkeypress = function (e) {
@@ -1436,7 +1635,10 @@ window.onload = function () {
   restore_tasks();
   restore_gamification_data();
   init();
-  start_timer();
+  // A brand-new user sees a hint instead of a timer that is already counting down
+  if (!onboarding_start()) {
+    start_timer();
+  }
   hookup_task_input();
   update_hover_controls(); // Initialize hover controls visibility
 

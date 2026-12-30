@@ -654,3 +654,22 @@ svg {
   font-size: 0.95em;
   flex: 1;
 }
+/* One-time onboarding hints, shown along the top of the timer */
+#hint {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  padding: 4px 8px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-family: sans-serif;
+  font-size: min(5vw, 14vh);
+  line-height: 1.2;
+  pointer-events: none;
+}
