@@ -3,6 +3,68 @@ var current_timer;
 
 var timer_complete_interval;
 var interval;
+var timer_deadline_ms = null;
+
+// --- Floating window support (Chrome extension "float on top") ---
+// While the timer floats in a Document Picture-in-Picture window, its elements
+// live in that window's document, so lookups and window sizing go through these
+// helpers. Outside the floating mode they return the normal document/window.
+function ui_doc() {
+  var f = window.keytimerFloat;
+  return (f && f.doc) || document;
+}
+
+function ui_win() {
+  var f = window.keytimerFloat;
+  return (f && f.win) || window;
+}
+
+function ui_resize_to(width, height) {
+  try {
+    ui_win().resizeTo(width, height);
+  } catch (e) {
+    // Some windows (e.g. the floating window without a user gesture) refuse resizes
+  }
+}
+
+function ui_move_to(x, y) {
+  // The floating window can't be moved by script, so only move the normal window
+  if (window.keytimerFloat && window.keytimerFloat.win) return;
+  try {
+    window.moveTo(x, y);
+  } catch (e) {}
+}
+
+// Timers are scheduled on whichever window is visible (the floating window when
+// floating), because Chrome throttles timers on hidden pages.
+function timer_set_interval(fn, ms) {
+  var w = ui_win();
+  return { w: w, id: w.setInterval(fn, ms), fn: fn, ms: ms };
+}
+
+function timer_clear_interval(handle) {
+  if (!handle) return;
+  try {
+    handle.w.clearInterval(handle.id);
+  } catch (e) {
+    // The window that owned the interval may already be closed
+  }
+}
+
+// Called by float.js when the timer moves into or out of the floating window
+function reschedule_timers() {
+  if (interval) {
+    timer_clear_interval(interval);
+    interval = timer_set_interval(interval.fn, interval.ms);
+  }
+  if (timer_complete_interval) {
+    timer_clear_interval(timer_complete_interval);
+    timer_complete_interval = timer_set_interval(
+      timer_complete_interval.fn,
+      timer_complete_interval.ms,
+    );
+  }
+}
 var timer_paused;
 var timer_is_complete = 0;
 var input_minutes = "";
@@ -141,9 +203,9 @@ function calculate_streak() {
 }
 
 function update_gamification_panel() {
-  const points_display = document.getElementById('points-display');
-  const streak_display = document.getElementById('streak-display');
-  const gamification_panel = document.getElementById('gamification-panel');
+  const points_display = ui_doc().getElementById('points-display');
+  const streak_display = ui_doc().getElementById('streak-display');
+  const gamification_panel = ui_doc().getElementById('gamification-panel');
   if (typeof show_scoring === 'undefined') show_scoring = true;
   if (gamification_panel) {
     gamification_panel.style.display = show_scoring ? 'block' : 'none';
@@ -160,7 +222,7 @@ function update_gamification_panel() {
 }
 
 function update_hover_controls() {
-  const hover_controls = document.getElementById('hover-controls');
+  const hover_controls = ui_doc().getElementById('hover-controls');
   if (hover_controls) {
     if (show_hover_controls) {
       hover_controls.classList.add('enabled');
@@ -243,27 +305,28 @@ function stop_points_tracking() {
 }
 
 function toggle_colors(target, prop, color1, color2) {
-  current_val = document.querySelector(target).style[prop];
+  current_val = ui_doc().querySelector(target).style[prop];
 
   if (current_val != color1) {
-    document.querySelector(target).style[prop] = color1;
+    ui_doc().querySelector(target).style[prop] = color1;
   } else {
-    document.querySelector(target).style[prop] = color2;
+    ui_doc().querySelector(target).style[prop] = color2;
   }
 }
 
 function update_fill() {
   var percent = 1 - current_timer / start_timer_seconds;
-  document.querySelector("#fill").style["width"] = percent * 100 + "%";
+  ui_doc().querySelector("#fill").style["width"] = percent * 100 + "%";
   if (percent == 1) {
-    document.querySelector("#fill").style["display"] = "none";
+    ui_doc().querySelector("#fill").style["display"] = "none";
   } else {
-    document.querySelector("#fill").style["display"] = "block";
+    ui_doc().querySelector("#fill").style["display"] = "block";
   }
 }
 
 function timer_complete() {
-  clearInterval(interval);
+  timer_clear_interval(interval);
+  interval = null;
   timer_is_complete = 1;
   overtime_seconds = 0;
   stop_points_tracking();
@@ -281,7 +344,7 @@ function timer_complete() {
     audio.play();
   }
 
-  timer_complete_interval = setInterval(function () {
+  timer_complete_interval = timer_set_interval(function () {
     // Increment overtime counter
     overtime_seconds++;
 
@@ -344,14 +407,14 @@ function format_time(seconds) {
 }
 
 function fitTextToContainer(elementId, minFontSize = 9) {
-  const el = document.getElementById(elementId);
+  const el = ui_doc().getElementById(elementId);
   if (!el) return;
 
   // Start from the largest size the window allows, then shrink until the text
   // fits inside the description area (which is a fixed share of the window).
   let fontSize = Math.max(
     minFontSize,
-    Math.floor(Math.min(window.innerHeight * 0.1, window.innerWidth * 0.08))
+    Math.floor(Math.min(ui_win().innerHeight * 0.1, ui_win().innerWidth * 0.08))
   );
   el.style.fontSize = fontSize + "px";
 
@@ -381,7 +444,7 @@ function set_timer(minutes, description) {
     timer_description_text = description;
 
     // Dynamically fit font size to container
-    document.getElementById("timer-description").innerText = timer_description_text;
+    ui_doc().getElementById("timer-description").innerText = timer_description_text;
     fitTextToContainer("timer-description");
   } else {
     // this is not a task timer, so stop points tracking and reset the timer
@@ -391,7 +454,7 @@ function set_timer(minutes, description) {
     is_task_timer_running = false;
   }
 
-  document.getElementById("timer-description").innerText = timer_description_text;
+  ui_doc().getElementById("timer-description").innerText = timer_description_text;
 
   start_timer();
   timer_is_complete = 0;
@@ -403,12 +466,14 @@ function reset_and_restart_timer() {
 }
 
 function reset_timer() {
-  clearInterval(timer_complete_interval);
-  clearInterval(interval);
+  timer_clear_interval(timer_complete_interval);
+  timer_complete_interval = null;
+  timer_clear_interval(interval);
+  interval = null;
 
-  document.querySelector("#timer").style["background"] =
+  ui_doc().querySelector("#timer").style["background"] =
     default_background_color;
-  document.querySelector("#timer-value").style["color"] =
+  ui_doc().querySelector("#timer-value").style["color"] =
     default_foreground_color;
 
   current_timer = start_timer_seconds;
@@ -418,8 +483,8 @@ function reset_timer() {
 }
 
 function show_input_minutes() {
-  document.querySelector("#input-minutes").innerHTML = input_minutes + " mins";
-  document.querySelector("#input-minutes").style.display = "flex";
+  ui_doc().querySelector("#input-minutes").innerHTML = input_minutes + " mins";
+  ui_doc().querySelector("#input-minutes").style.display = "flex";
 }
 
 function open_config() {
@@ -429,10 +494,10 @@ function open_config() {
   // resize the window to fit all content
   var width = 430;
   var height = 700;
-  window.resizeTo(width, height);
+  ui_resize_to(width, height);
 
   // show the config div
-  document.querySelector("#config").style.display = "block";
+  ui_doc().querySelector("#config").style.display = "block";
 
   config_is_showing = 1;
 }
@@ -442,20 +507,21 @@ function close_config() {
   save_config();
 
   // hide the config div
-  document.querySelector("#config").style.display = "none";
+  ui_doc().querySelector("#config").style.display = "none";
 
   // retrieve the stored, previous window size an x/y and restore the window to this size
-  window.resizeTo(window_width, window_height);
-  window.moveTo(window_x, window_y);
+  ui_resize_to(window_width, window_height);
+  ui_move_to(window_x, window_y);
 
   config_is_showing = 0;
 }
 
 function save_current_window_size() {
-  window_height = window.outerHeight;
-  window_width = window.outerWidth;
-  window_x = window.screenLeft;
-  window_y = window.screenTop;
+  var w = ui_win();
+  window_height = w.outerHeight;
+  window_width = w.outerWidth;
+  window_x = w.screenLeft;
+  window_y = w.screenTop;
 }
 
 function open_task() {
@@ -465,13 +531,13 @@ function open_task() {
   // resize the window to fit all content
   var width = 500;
   var height = 600;
-  window.resizeTo(width, height);
+  ui_resize_to(width, height);
 
   // show the config div
-  document.querySelector("#task-list").style.display = "block";
+  ui_doc().querySelector("#task-list").style.display = "block";
 
   // select the add task field
-  document.getElementById("new_task_input").focus();
+  ui_doc().getElementById("new_task_input").focus();
 
   task_is_showing = 1;
 }
@@ -481,11 +547,11 @@ function close_task() {
   save_config();
 
   // hide the config div
-  document.querySelector("#task-list").style.display = "none";
+  ui_doc().querySelector("#task-list").style.display = "none";
 
   // retrieve the stored, previous window size an x/y and restore the window to this size
-  window.resizeTo(window_width, window_height);
-  window.moveTo(window_x, window_y);
+  ui_resize_to(window_width, window_height);
+  ui_move_to(window_x, window_y);
 
   task_is_showing = 0;
 }
@@ -501,7 +567,7 @@ function catch_onkeydown(e) {
     // Exit timer input mode if currently entering minutes
     if (input_minutes !== "") {
       input_minutes = "";
-      document.querySelector("#input-minutes").style.display = "none";
+      ui_doc().querySelector("#input-minutes").style.display = "none";
       // Restart timer since we paused it when entering input mode
       if (!timer_paused && timer_is_complete === 0) {
         start_timer();
@@ -514,7 +580,7 @@ function catch_onkeydown(e) {
     input_minutes = input_minutes.slice(0, -1);
     if (input_minutes === "") {
       // If backspace removes the last character, exit timer input mode
-      document.querySelector("#input-minutes").style.display = "none";
+      ui_doc().querySelector("#input-minutes").style.display = "none";
       // Restart timer since we paused it when entering input mode
       if (!timer_paused && timer_is_complete === 0) {
         start_timer();
@@ -555,21 +621,23 @@ function catch_keypress(e) {
   if (e.key == "Enter" || e.key == "Return") {
     set_timer(input_minutes);
     reset_and_restart_timer();
-    document.querySelector("#input-minutes").style.display = "none";
+    ui_doc().querySelector("#input-minutes").style.display = "none";
     input_minutes = "";
   }
 
   // set new timer
   var set_timer_keys = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   if (set_timer_keys.indexOf(e.key) != -1) {
-    clearInterval(interval);
+    timer_clear_interval(interval);
+    interval = null;
     input_minutes += e.key;
     show_input_minutes();
   }
 
   // set test timer
   if (e.key == "^") {
-    clearInterval(interval);
+    timer_clear_interval(interval);
+    interval = null;
     input_minutes += 0.1;
     show_input_minutes();
   }
@@ -599,6 +667,11 @@ function catch_keypress(e) {
     next_task();
   }
 
+  // float the timer on top of other windows (Chrome extension)
+  if ((e.key == "f" || e.key == "F") && window.keytimerFloat && window.keytimerFloat.supported) {
+    window.keytimerFloat.toggle();
+  }
+
   e.preventDefault();
 }
 
@@ -606,7 +679,7 @@ function next_task() {
   console.log("task_description", task_description);
 
   // find the current task by matching the description text to the item in the task list
-  var current_task_description = document.querySelector(
+  var current_task_description = ui_doc().querySelector(
     "#tasks .task .start[description='" + task_description + "']",
   );
   if (current_task_description) {
@@ -627,7 +700,7 @@ function next_task() {
       open_task();
 
       // show and then fade out the toast message
-      var toast = document.getElementById('toast');
+      var toast = ui_doc().getElementById('toast');
       toast.style.display = "block";
       toast.style.opacity = "1";
       setTimeout(function () {
@@ -644,7 +717,7 @@ function next_task() {
 }
 
 function update_timer(seconds) {
-  var timer_value = document.getElementById("timer-value");
+  var timer_value = ui_doc().getElementById("timer-value");
   timer_value.innerHTML = format_time(seconds);
   document.title = format_time(seconds);
   update_fill();
@@ -653,8 +726,18 @@ function update_timer(seconds) {
   update_hover_controls();
 }
 
+function update_float_button() {
+  var btn = ui_doc().getElementById("float-button");
+  if (!btn) return;
+  var floating = !!(window.keytimerFloat && window.keytimerFloat.active);
+  btn.classList.toggle("active", floating);
+  btn.title = floating
+    ? "Stop floating and return to the timer window (F)"
+    : "Float on top of other windows (F)";
+}
+
 function update_control_buttons() {
-  const playPauseBtn = document.getElementById("play-pause-btn");
+  const playPauseBtn = ui_doc().getElementById("play-pause-btn");
   if (playPauseBtn) {
     if (timer_paused) {
       playPauseBtn.innerHTML = "▶️";
@@ -673,29 +756,45 @@ function countdown() {
   }
   if (!current_timer) {
     current_timer = start_timer_seconds;
+    timer_deadline_ms = Date.now() + current_timer * 1000;
   }
-  current_timer--;
+  if (timer_deadline_ms) {
+    current_timer = Math.max(
+      0,
+      Math.round((timer_deadline_ms - Date.now()) / 1000),
+    );
+  } else {
+    current_timer--;
+  }
   update_timer(current_timer);
 }
 
 function start_timer() {
-  clearInterval(interval);
-  interval = setInterval(function () {
+  timer_clear_interval(interval);
+  interval = null;
+  // Track the end time from the wall clock so the countdown stays accurate
+  // even if the browser delays timer ticks (e.g. hidden or minimized window)
+  timer_deadline_ms =
+    typeof current_timer === "number" && !isNaN(current_timer)
+      ? Date.now() + current_timer * 1000
+      : null;
+  interval = timer_set_interval(function () {
     countdown();
   }, 1000);
-  document.querySelector("#paused-message").style.display = "none";
+  ui_doc().querySelector("#paused-message").style.display = "none";
   timer_paused = false;
-  document.querySelector("#timer").classList.remove("paused");
+  ui_doc().querySelector("#timer").classList.remove("paused");
   update_control_buttons();
   // Always resume points tracking if this is a task timer and timer is not complete
   if (is_task_timer_running && timer_is_complete === 0) start_points_tracking();
 }
 
 function pause_timer() {
-  clearInterval(interval);
-  document.querySelector("#paused-message").style.display = "flex";
+  timer_clear_interval(interval);
+  interval = null;
+  ui_doc().querySelector("#paused-message").style.display = "flex";
   timer_paused = true;
-  document.querySelector("#timer").classList.add("paused");
+  ui_doc().querySelector("#timer").classList.add("paused");
   update_control_buttons();
   stop_points_tracking();
   // if the timer has completed and user pauses it, assume they want to reset it as well
@@ -731,7 +830,7 @@ function change_bgcolor(color_input) {
     color_input.length <= 7 &&
     color_input.substring(0, 1) == "#"
   ) {
-    document.getElementById("fill").style.background = color_input;
+    ui_doc().getElementById("fill").style.background = color_input;
   }
 }
 
@@ -741,14 +840,14 @@ function restore_config() {
 
   if (config) {
     if (
-      document.getElementById("config_ding") &&
-      document.getElementById("config_bgcolor") &&
-      document.getElementById("config_custom_audio")
+      ui_doc().getElementById("config_ding") &&
+      ui_doc().getElementById("config_bgcolor") &&
+      ui_doc().getElementById("config_custom_audio")
     ) {
       // set the HTML values and then hit each of the methods to read
-      document.getElementById("config_ding").checked = config["ding"];
-      document.getElementById("config_bgcolor").value = config["bgcolor"];
-      toggle_audio(document.getElementById("config_ding"));
+      ui_doc().getElementById("config_ding").checked = config["ding"];
+      ui_doc().getElementById("config_bgcolor").value = config["bgcolor"];
+      toggle_audio(ui_doc().getElementById("config_ding"));
 
       // restore custom audio file if available
       if (config["custom_audio"]) {
@@ -766,8 +865,8 @@ function restore_config() {
       // restore daily points threshold
       if (config["daily_points_threshold"]) {
         daily_points_threshold = config["daily_points_threshold"];
-        if (document.getElementById("config_points_threshold")) {
-          document.getElementById("config_points_threshold").value = daily_points_threshold;
+        if (ui_doc().getElementById("config_points_threshold")) {
+          ui_doc().getElementById("config_points_threshold").value = daily_points_threshold;
         }
       }
 
@@ -777,8 +876,8 @@ function restore_config() {
       } else {
         show_scoring = config["show_scoring"];
       }
-      if (document.getElementById("config_show_scoring")) {
-        document.getElementById("config_show_scoring").checked = show_scoring;
+      if (ui_doc().getElementById("config_show_scoring")) {
+        ui_doc().getElementById("config_show_scoring").checked = show_scoring;
       }
       update_gamification_panel();
 
@@ -788,8 +887,8 @@ function restore_config() {
       } else {
         show_hover_controls = config["show_hover_controls"];
       }
-      if (document.getElementById("config_show_hover_controls")) {
-        document.getElementById("config_show_hover_controls").checked = show_hover_controls;
+      if (ui_doc().getElementById("config_show_hover_controls")) {
+        ui_doc().getElementById("config_show_hover_controls").checked = show_hover_controls;
       }
       update_hover_controls();
 
@@ -798,8 +897,8 @@ function restore_config() {
       if (typeof config["resurface_existing_window"] !== 'undefined') {
         resurface_existing_window = config["resurface_existing_window"];
       }
-      if (document.getElementById("config_resurface_existing_window")) {
-        document.getElementById("config_resurface_existing_window").checked = resurface_existing_window;
+      if (ui_doc().getElementById("config_resurface_existing_window")) {
+        ui_doc().getElementById("config_resurface_existing_window").checked = resurface_existing_window;
       }
       // Sync with chrome.storage.local for background script access
       if (window.chrome && window.chrome.runtime && window.chrome.runtime.id) {
@@ -809,13 +908,13 @@ function restore_config() {
       // restore always_on_top (desktop app only)
       if (window.electronAPI && window.electronAPI.isElectron) {
         window.electronAPI.getAlwaysOnTop().then((isAlwaysOnTop) => {
-          if (document.getElementById("config_always_on_top")) {
-            document.getElementById("config_always_on_top").checked = isAlwaysOnTop;
+          if (ui_doc().getElementById("config_always_on_top")) {
+            ui_doc().getElementById("config_always_on_top").checked = isAlwaysOnTop;
           }
         }).catch(() => {
           // Fallback to localStorage if Electron API fails
-          if (typeof config["always_on_top"] !== 'undefined' && document.getElementById("config_always_on_top")) {
-            document.getElementById("config_always_on_top").checked = config["always_on_top"];
+          if (typeof config["always_on_top"] !== 'undefined' && ui_doc().getElementById("config_always_on_top")) {
+            ui_doc().getElementById("config_always_on_top").checked = config["always_on_top"];
             if (window.electronAPI) {
               window.electronAPI.setAlwaysOnTop(config["always_on_top"]);
             }
@@ -826,21 +925,21 @@ function restore_config() {
   } else {
     // Default: show scoring OFF (opt-in)
     show_scoring = false;
-    if (document.getElementById("config_show_scoring")) {
-      document.getElementById("config_show_scoring").checked = false;
+    if (ui_doc().getElementById("config_show_scoring")) {
+      ui_doc().getElementById("config_show_scoring").checked = false;
     }
     update_gamification_panel();
 
     // Default: show hover controls OFF (opt-in)
     show_hover_controls = false;
-    if (document.getElementById("config_show_hover_controls")) {
-      document.getElementById("config_show_hover_controls").checked = false;
+    if (ui_doc().getElementById("config_show_hover_controls")) {
+      ui_doc().getElementById("config_show_hover_controls").checked = false;
     }
     update_hover_controls();
 
     // Default: resurface existing window ON
-    if (document.getElementById("config_resurface_existing_window")) {
-      document.getElementById("config_resurface_existing_window").checked = true;
+    if (ui_doc().getElementById("config_resurface_existing_window")) {
+      ui_doc().getElementById("config_resurface_existing_window").checked = true;
     }
     // Sync with chrome.storage.local for background script access
     if (window.chrome && window.chrome.runtime && window.chrome.runtime.id) {
@@ -854,7 +953,7 @@ function save_config() {
   var config_data = {};
   config_data["default_timer_length"] = start_timer_seconds / 60; // current_timer is in seconds, need to convert to mins
 
-  document.querySelectorAll(".config_el").forEach(function (o) {
+  ui_doc().querySelectorAll(".config_el").forEach(function (o) {
     if (o.type == "checkbox") {
       config_data[o.name] = o.checked;
       if (o.name === "show_scoring") {
@@ -899,7 +998,7 @@ function save_config() {
 
   // immediately update always on top (desktop app only)
   if (window.electronAPI && window.electronAPI.isElectron) {
-    const alwaysOnTopCheckbox = document.getElementById("config_always_on_top");
+    const alwaysOnTopCheckbox = ui_doc().getElementById("config_always_on_top");
     if (alwaysOnTopCheckbox) {
       window.electronAPI.setAlwaysOnTop(alwaysOnTopCheckbox.checked);
     }
@@ -912,7 +1011,7 @@ function populate_task_summary(task_data) {
   for (i in task_data) {
     total_time += parseInt(task_data[i].estimate);
   }
-  var task_summary = document.querySelector("#task-summary .sum");
+  var task_summary = ui_doc().querySelector("#task-summary .sum");
   var total_hours = Math.floor(total_time / 60);
   var remainger_minutes = total_time % 60;
   task_summary.innerHTML =
@@ -941,9 +1040,9 @@ function restore_tasks() {
 }
 
 function add_task(new_task_name, new_task_estimate, save = true) {
-  var task_template = document.querySelector(".task.template");
+  var task_template = ui_doc().querySelector(".task.template");
   var new_task = task_template.cloneNode(true);
-  task_id = document.querySelectorAll("#tasks .task .start").length;
+  task_id = ui_doc().querySelectorAll("#tasks .task .start").length;
   new_task.classList.remove("template");
   new_task.querySelector(".name").innerHTML =
     new_task_estimate + " - " + new_task_name;
@@ -959,7 +1058,7 @@ function add_task(new_task_name, new_task_estimate, save = true) {
   new_task.addEventListener("dragleave", handleDragLeave);
   new_task.addEventListener("dragend", handleDragEnd);
 
-  document.getElementById("tasks").appendChild(new_task);
+  ui_doc().getElementById("tasks").appendChild(new_task);
 
   // add to store in localstorage
   if (save == true) {
@@ -979,12 +1078,12 @@ function add_task(new_task_name, new_task_estimate, save = true) {
   }
 
   // clear the input
-  document.getElementById("new_task_input").value = "";
-  document.getElementById("new_task_input").focus();
+  ui_doc().getElementById("new_task_input").value = "";
+  ui_doc().getElementById("new_task_input").focus();
 }
 
 function process_add_task_form() {
-  var new_task_input = document.getElementById("new_task_input");
+  var new_task_input = ui_doc().getElementById("new_task_input");
 
   if (new_task_input.value) {
     if (new_task_input.value.trim() == "") {
@@ -1036,7 +1135,7 @@ function start_timer_from_task(task) {
 }
 
 function reset_tasks() {
-  document.getElementById("tasks").innerHTML = "";
+  ui_doc().getElementById("tasks").innerHTML = "";
   restore_tasks();
 }
 
@@ -1056,14 +1155,14 @@ function remove_task(task) {
 
 function hookup_task_input() {
   // hookup the form itself (to capture enter/submit actions)
-  document.querySelector("#new_task_form").addEventListener("submit", (e) => {
+  ui_doc().querySelector("#new_task_form").addEventListener("submit", (e) => {
     process_add_task_form();
     e.preventDefault();
     return false;
   });
 
   // hookup the add button
-  document.querySelector("#new_task_submit").addEventListener("click", () => {
+  ui_doc().querySelector("#new_task_submit").addEventListener("click", () => {
     process_add_task_form();
   });
 }
@@ -1105,7 +1204,7 @@ function handleDrop(e) {
   if (dragSrcEl != this) {
     // Use insertBefore for reordering DOM nodes to preserve event listeners
 
-    const tasksContainer = document.getElementById('tasks');
+    const tasksContainer = ui_doc().getElementById('tasks');
     const children = Array.from(tasksContainer.children);
     const srcIndex = children.indexOf(dragSrcEl);
     const targetIndex = children.indexOf(this);
@@ -1128,14 +1227,14 @@ function handleDrop(e) {
 function handleDragEnd(e) {
   this.classList.remove('dragging');
 
-  var tasks = document.querySelectorAll('#tasks .task');
+  var tasks = ui_doc().querySelectorAll('#tasks .task');
   [].forEach.call(tasks, function (task) {
     task.classList.remove('drag-over');
   });
 }
 
 function update_task_order_from_dom() {
-  var tasks = document.querySelectorAll('#tasks .task');
+  var tasks = ui_doc().querySelectorAll('#tasks .task');
   var task_data = [];
 
   // Re-assign task-ids based on new order and rebuild data array
@@ -1164,12 +1263,12 @@ function update_task_order_from_dom() {
 }
 
 function hookup_task_buttons() {
-  document.querySelectorAll("#task-list .start.button").forEach((el) => {
+  ui_doc().querySelectorAll("#task-list .start.button").forEach((el) => {
     el.addEventListener("click", () => {
       start_timer_from_task(el);
     });
   });
-  document.querySelectorAll("#task-list .remove.button").forEach((el) => {
+  ui_doc().querySelectorAll("#task-list .remove.button").forEach((el) => {
     el.addEventListener("click", (e) => {
       remove_task(el);
       e.preventDefault();
@@ -1179,27 +1278,27 @@ function hookup_task_buttons() {
 
 function init() {
   // attach methods to page objects (since we're not allowed to do inline method calls from the HTML file)
-  document
+  ui_doc()
     .querySelector("#close_task_list_button")
     .addEventListener("click", () => {
       close_task();
       return false;
     });
 
-  document.querySelector("#config_ding").addEventListener("change", function () {
+  ui_doc().querySelector("#config_ding").addEventListener("change", function () {
     toggle_audio(this);
   });
 
-  document.querySelector("#config_custom_audio").addEventListener("change", function () {
+  ui_doc().querySelector("#config_custom_audio").addEventListener("change", function () {
     handle_custom_audio(this);
   });
 
-  document.querySelector("#config_bgcolor").addEventListener("change", function () {
+  ui_doc().querySelector("#config_bgcolor").addEventListener("change", function () {
     change_bgcolor(this);
   });
 
   // Add validation for daily points threshold input
-  document.querySelector("#config_points_threshold").addEventListener("blur", function () {
+  ui_doc().querySelector("#config_points_threshold").addEventListener("blur", function () {
     var value = parseInt(this.value);
     var min = parseInt(this.min);
     var max = parseInt(this.max);
@@ -1219,7 +1318,7 @@ function init() {
   });
 
   // Add input validation for immediate feedback
-  document.querySelector("#config_points_threshold").addEventListener("input", function () {
+  ui_doc().querySelector("#config_points_threshold").addEventListener("input", function () {
     var value = parseInt(this.value);
     var min = parseInt(this.min);
     var max = parseInt(this.max);
@@ -1237,7 +1336,7 @@ function init() {
     }
   });
 
-  document
+  ui_doc()
     .querySelector("#save_config_button")
     .addEventListener("click", () => {
       close_config();
@@ -1245,7 +1344,7 @@ function init() {
 
   // Apply always on top immediately when checkbox is toggled (desktop app only)
   if (window.electronAPI && window.electronAPI.isElectron) {
-    const alwaysOnTopCheckbox = document.getElementById("config_always_on_top");
+    const alwaysOnTopCheckbox = ui_doc().getElementById("config_always_on_top");
     if (alwaysOnTopCheckbox) {
       alwaysOnTopCheckbox.addEventListener("change", (e) => {
         window.electronAPI.setAlwaysOnTop(e.target.checked);
@@ -1253,8 +1352,20 @@ function init() {
     }
   }
 
+  // Float-on-top button (Chrome extension only; hidden where unsupported)
+  var float_button = ui_doc().getElementById("float-button");
+  if (float_button && window.keytimerFloat && window.keytimerFloat.supported) {
+    float_button.style.display = "block";
+    var float_shortcut = ui_doc().getElementById("float-shortcut");
+    if (float_shortcut) float_shortcut.style.display = "";
+    float_button.addEventListener("click", function () {
+      window.keytimerFloat.toggle();
+    });
+    update_float_button();
+  }
+
   // Add settings button click event
-  document
+  ui_doc()
     .querySelector("#settings-button")
     .addEventListener("click", () => {
       if (config_is_showing) {
@@ -1265,7 +1376,7 @@ function init() {
     });
 
   // Add task list button click event
-  document
+  ui_doc()
     .querySelector("#tasklist-button")
     .addEventListener("click", () => {
       if (task_is_showing) {
@@ -1276,7 +1387,7 @@ function init() {
     });
 
   // Add hover control button events
-  document
+  ui_doc()
     .querySelector("#play-pause-btn")
     .addEventListener("click", () => {
       if (timer_paused) {
@@ -1286,7 +1397,7 @@ function init() {
       }
     });
 
-  document
+  ui_doc()
     .querySelector("#reset-btn")
     .addEventListener("click", () => {
       reset_and_restart_timer();
@@ -1315,7 +1426,7 @@ window.onload = function () {
 
   // Show always on top setting only in Electron (desktop app)
   if (window.electronAPI && window.electronAPI.isElectron) {
-    const alwaysOnTopRow = document.getElementById('always-on-top-row');
+    const alwaysOnTopRow = ui_doc().getElementById('always-on-top-row');
     if (alwaysOnTopRow) {
       alwaysOnTopRow.style.display = 'flex';
     }

@@ -84,6 +84,10 @@
                     <span class="shortcut-key">&gt;</span>
                     <span class="shortcut-desc">Mark current task complete and begin next task</span>
                 </div>
+                <div class="shortcut-item" id="float-shortcut" style="display: none;">
+                    <span class="shortcut-key">F</span>
+                    <span class="shortcut-desc">Float timer on top of other windows (Chrome)</span>
+                </div>
                 <div class="shortcut-item">
                     <span class="shortcut-key">Esc</span>
                     <span class="shortcut-desc">Close any open panels</span>
@@ -141,8 +145,13 @@
         <button id="settings-button" class="icon-btn" title="Settings">
             ⚙️
         </button>
+        <button id="float-button" class="icon-btn" title="Float on top of other windows (F)" style="display: none;">
+            📌
+        </button>
+        <div id="float-error">Chrome couldn't open the floating timer. Try clicking 📌 again.</div>
     </div>
 
+    <script src="float.js"></script>
     <script src="main.js"></script>
 
     </body>
