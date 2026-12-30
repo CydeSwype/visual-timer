@@ -2,3 +2,94 @@
 #music_youtube_link {
   width: 100%;
 }
+
+/* Track list: one row per track, the picked one marked with the accent */
+.music-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.music-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.music-track-pick {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.music-track-pick::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--off);
+  box-sizing: border-box;
+}
+
+.music-track-pick:hover {
+  background: var(--chip);
+}
+
+.music-track-pick[aria-checked="true"] {
+  background: var(--chip);
+  font-weight: 600;
+}
+
+.music-track-pick[aria-checked="true"]::before {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
+}
+
+.music-track-preview {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.music-track-preview:hover {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+.music-track-pick:focus-visible,
+.music-track-preview:focus-visible,
+.music-allow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.music-allow {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
