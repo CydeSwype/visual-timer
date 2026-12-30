@@ -3,6 +3,7 @@
     <title>Task Timer</title>
     <meta charset="UTF-8">
     <link rel="stylesheet" href="styles.css"/>
+    <link rel="stylesheet" href="music.css"/>
 </head>
 </html>
 <body id="body" style="background:#fff">
@@ -40,6 +41,27 @@
         <div class="settings-row" id="always-on-top-row" style="display: none;">
             <label for="config_always_on_top">Always on top (desktop app only):</label>
             <input type="checkbox" class="checkbox config_el" name="always_on_top" id="config_always_on_top"/>
+        </div>
+        <div class="settings-row">
+            <label for="music_enabled">Play focus music while the timer runs:</label>
+            <input type="checkbox" class="checkbox" id="music_enabled"/>
+        </div>
+        <div class="settings-row">
+            <label for="music_source">Music:</label>
+            <select id="music_source">
+                <option value="builtin">KeyTimer focus tracks (shuffled)</option>
+                <option value="youtube">A YouTube video I choose</option>
+            </select>
+        </div>
+        <div class="settings-row vertical" id="music-youtube-row" style="display: none;">
+            <label for="music_youtube_link">YouTube link:</label>
+            <input type="text" id="music_youtube_link" placeholder="https://www.youtube.com/watch?v=..."/>
+            <p class="music-note">Plays in a small player in the corner. Ads may play unless you have YouTube Premium.</p>
+            <p class="music-note" id="music_youtube_status"></p>
+        </div>
+        <div class="settings-row">
+            <label for="music_volume">Music volume:</label>
+            <input type="range" id="music_volume" min="0" max="100" step="1" value="60"/>
         </div>
         <div class="settings-row save-button-row">
             <input type="button" class="button save-btn" value="Save Settings" id="save_config_button"/>
@@ -149,10 +171,12 @@
             📌
         </button>
         <div id="float-error">Chrome couldn't open the floating timer. Try clicking 📌 again.</div>
+        <div id="music-yt"></div>
     </div>
 
     <script src="float.js"></script>
     <script src="main.js"></script>
+    <script src="music.js"></script>
 
     </body>
 </html>
