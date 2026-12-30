@@ -106,12 +106,14 @@ svg {
   left: 0;
   width: 0%;
   z-index: 0;
+  background: #d2e3dd; /* for browsers without color-mix */
   background: color-mix(in srgb, var(--accent) var(--tint), var(--bg));
   transition: background-color 0.4s;
 }
 
 #timer.late #fill,
 #timer.done #fill {
+  background: #f0d9c2;
   background: color-mix(in srgb, var(--warn) var(--tint), var(--bg));
 }
 
