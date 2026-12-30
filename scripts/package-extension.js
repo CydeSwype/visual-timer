@@ -29,7 +29,7 @@ extensionFiles.forEach(file => {
 });
 
 // Copy shared source files
-const sharedFiles = ['index.html', 'main.js', 'float.js', 'styles.css', 'ding.mp3'];
+const sharedFiles = ['index.html', 'main.js', 'float.js', 'music.js', 'styles.css', 'music.css', 'ding.mp3'];
 sharedFiles.forEach(file => {
   const src = path.join(srcDir, file);
   const dest = path.join(distDir, file);
@@ -38,6 +38,13 @@ sharedFiles.forEach(file => {
     console.log(`Copied ${file}`);
   }
 });
+
+// Copy the bundled focus music
+const musicSrc = path.join(srcDir, 'music');
+if (fs.existsSync(musicSrc)) {
+  copyRecursiveSync(musicSrc, path.join(distDir, 'music'));
+  console.log('Copied music directory');
+}
 
 // Copy assets directory
 const assetsSrc = path.join(srcDir, 'assets');
