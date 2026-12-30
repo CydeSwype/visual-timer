@@ -327,8 +327,10 @@ function toggle_colors(target, prop, color1, color2) {
   }
 }
 
-// Share of the time left below which the fill and bar turn amber
-var LATE_FRACTION = 0.2;
+// Near the end the fill and bar glow: the last minute, or the last quarter
+// of timers shorter than four minutes
+var LATE_SECONDS = 60;
+var LATE_FRACTION_SHORT = 0.25;
 
 function update_fill() {
   var percent = 1 - current_timer / start_timer_seconds;
@@ -347,7 +349,9 @@ function update_fill() {
   if (timer_el) {
     timer_el.classList.toggle(
       "late",
-      timer_is_complete !== 1 && remaining > 0 && remaining < LATE_FRACTION,
+      timer_is_complete !== 1 &&
+        current_timer > 0 &&
+        current_timer <= Math.min(LATE_SECONDS, start_timer_seconds * LATE_FRACTION_SHORT),
     );
     timer_el.classList.toggle("done", timer_is_complete === 1);
   }
