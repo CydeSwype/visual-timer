@@ -4,45 +4,104 @@
   <meta charset="utf-8" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="robots" content="noindex" />
-  <title>KeyTimer focus music player</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KeyTimer music</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    #player { width: 100%; height: 100%; }
+    html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; box-sizing: border-box; }
+    #wrap { position: relative; width: 100%; max-width: 720px; aspect-ratio: 16 / 9; min-height: 200px; }
+    #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #start { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); }
+    #start button { font: inherit; font-size: 16px; padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; }
+    #note { max-width: 720px; text-align: center; color: #999; font-size: 13px; }
+    body.compact #note { display: none; }
   </style>
 </head>
 <body>
   <!--
-    KeyTimer's "your YouTube link" focus music plays here. The Mac app and the
-    Chrome extension load this https page in a small frame, because YouTube
-    won't play inside pages that have no https address (Error 153).
-    KeyTimer sends {keytimer_yt: {cmd: "play" | "pause" | "volume", value}}
-    and this page answers with {keytimer_yt: {state: "ready" | "error" | "change", ...}}.
+    KeyTimer's "YouTube link" focus music plays on this page, because YouTube
+    won't play inside KeyTimer's own pages (Error 153).
+    - Chrome extension: opened in its own tab with ?v=<id>&ext=<extension id>.
+      It connects to the extension (externally_connectable) and gets
+      {cmd: "play" | "pause" | "volume", value} messages; it answers with
+      {state: "ready" | "error" | "change", ...}.
+    - Mac app: opened in a small window; the app calls window.keytimerYtCommand.
   -->
-  <div id="player"></div>
+  <div id="wrap">
+    <div id="player"></div>
+    <div id="start"><button id="start-btn" type="button">Click to start the music</button></div>
+  </div>
+  <p id="note">KeyTimer plays and pauses this video with your timer. Keep this tab open while you work. Ads may play unless you have YouTube Premium.</p>
   <script>
     (function () {
-      var id = new URLSearchParams(location.search).get("v") || "";
+      var q = new URLSearchParams(location.search);
+      var id = q.get("v") || "";
       if (!/^[A-Za-z0-9_-]{11}$/.test(id)) id = "";
+      var ext = q.get("ext") || "";
+      if (!/^[a-p]{32}$/.test(ext)) ext = "";
+      if (!ext) document.body.classList.add("compact");
+
       var player = null;
       var ready = false;
-      var pending = [];
+      var wanted = { playing: false, volume: 60 };
+      var port = null;
+      var start_timer = null;
 
       function send(msg) {
-        if (window.parent !== window) window.parent.postMessage({ keytimer_yt: msg }, "*");
+        if (port) { try { port.postMessage(msg); } catch (e) { port = null; } }
       }
 
-      function run(c) {
-        if (!ready) { pending.push(c); return; }
-        if (c.cmd === "play") player.playVideo();
-        else if (c.cmd === "pause") player.pauseVideo();
-        else if (c.cmd === "volume") player.setVolume(Math.max(0, Math.min(100, Number(c.value) || 0)));
+      function show_start(show) {
+        document.getElementById("start").style.display = show ? "flex" : "none";
       }
 
-      window.addEventListener("message", function (e) {
-        if (e.source !== window.parent) return;
-        var c = e.data && e.data.keytimer_yt;
-        if (c && typeof c === "object" && typeof c.cmd === "string") run(c);
+      // If the browser blocks sound until someone clicks the page, offer a button
+      function check_started() {
+        clearTimeout(start_timer);
+        start_timer = setTimeout(function () {
+          if (!wanted.playing || !player || !player.getPlayerState) return;
+          var s = player.getPlayerState();
+          if (s !== 1 && s !== 3) show_start(true);
+        }, 2000);
+      }
+
+      function apply() {
+        if (!ready) return;
+        player.setVolume(Math.max(0, Math.min(100, Number(wanted.volume) || 0)));
+        if (wanted.playing) { player.playVideo(); check_started(); }
+        else { player.pauseVideo(); show_start(false); }
+      }
+
+      function command(cmd, value) {
+        if (cmd === "play") wanted.playing = true;
+        else if (cmd === "pause") wanted.playing = false;
+        else if (cmd === "volume") wanted.volume = value;
+        else return;
+        apply();
+      }
+      window.keytimerYtCommand = command;
+
+      document.getElementById("start-btn").addEventListener("click", function () {
+        show_start(false);
+        if (ready) player.playVideo();
       });
+
+      function connect() {
+        if (!ext || typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.connect) return;
+        try { port = chrome.runtime.connect(ext, { name: "keytimer-yt" }); } catch (e) { port = null; }
+        if (!port) return;
+        port.onMessage.addListener(function (m) {
+          if (m && typeof m === "object" && typeof m.cmd === "string") command(m.cmd, m.value);
+        });
+        port.onDisconnect.addListener(function () {
+          port = null;
+          // KeyTimer's window closed or reloaded: pause and try to reconnect
+          wanted.playing = false;
+          apply();
+          setTimeout(connect, 3000);
+        });
+        if (ready) send({ state: "ready" });
+      }
 
       window.onYouTubeIframeAPIReady = function () {
         if (!id) { send({ state: "error", code: 2 }); return; }
@@ -53,14 +112,19 @@
           events: {
             onReady: function () {
               ready = true;
-              pending.splice(0).forEach(run);
+              apply();
               send({ state: "ready" });
             },
             onError: function (e) { send({ state: "error", code: e.data }); },
-            onStateChange: function (e) { send({ state: "change", value: e.data }); }
+            onStateChange: function (e) {
+              if (e.data === 1) show_start(false);
+              send({ state: "change", value: e.data });
+            }
           }
         });
       };
+
+      connect();
     })();
   </script>
   <script src="https://www.youtube.com/iframe_api"></script>

@@ -8,6 +8,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   setAlwaysOnTop: (flag) => ipcRenderer.invoke('set-always-on-top', flag),
   getAlwaysOnTop: () => ipcRenderer.invoke('get-always-on-top'),
+  // Focus music from a YouTube link plays in its own small window
+  musicYoutube: (cmd, arg) => ipcRenderer.invoke('music-youtube', cmd, arg),
   isElectron: true
 });
 
