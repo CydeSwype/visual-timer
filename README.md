@@ -11,6 +11,7 @@ Available as both a **browser extension** and a **desktop application** (Electro
 - Keyboard shortcuts for quick control
 - Audio notifications when timer completes
 - Pause/resume functionality
+- **Float on top** (Chrome extension): press **F** or click 📌 to keep the timer above every other window, in any app. Uses Chrome's Document Picture-in-Picture, so it needs Chrome 116 or later and no extra permissions. The original timer window must stay open (it can be minimized). The desktop app has its own *Always on top* setting.
 
 ### Task List Management
 - Add tasks with time estimates (format: "25 - Write report")
@@ -44,6 +45,7 @@ Available as both a **browser extension** and a **desktop application** (Electro
 - **T**: Open/close task view
 - **?**: Toggle settings panel  
 - **>**: Mark current task complete and begin next task
+- **F**: Float the timer on top of other windows (Chrome extension)
 - **Escape**: Close any open panels
 
 ## Settings
