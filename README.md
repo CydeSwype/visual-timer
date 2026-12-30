@@ -1,4 +1,4 @@
-# Timer Application
+# KeyTimer (Visual Timer)
 
 A keyboard-first productivity timer with task management and gamification features.
 
