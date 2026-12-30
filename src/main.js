@@ -324,6 +324,25 @@ function update_fill() {
   }
 }
 
+var repeat_alarm = false;
+var REPEAT_ALARM_EVERY_SECONDS = 5;
+var REPEAT_ALARM_SECONDS = 60;
+
+function play_alarm_sound() {
+  if (!play_audio_on_complete) return;
+  var audio;
+  if (custom_audio_file) {
+    // Use custom audio file if available
+    audio = new Audio(custom_audio_file);
+  } else {
+    // Fall back to default ding.mp3
+    audio = new Audio("ding.mp3");
+  }
+  audio.volume = 1;
+  var played = audio.play();
+  if (played && played.catch) played.catch(function () {});
+}
+
 function timer_complete() {
   timer_clear_interval(interval);
   interval = null;
@@ -332,21 +351,20 @@ function timer_complete() {
   stop_points_tracking();
   is_task_timer_running = false;
 
-  if (play_audio_on_complete) {
-    var audio;
-    if (custom_audio_file) {
-      // Use custom audio file if available
-      audio = new Audio(custom_audio_file);
-    } else {
-      // Fall back to default ding.mp3
-      audio = new Audio("ding.mp3");
-    }
-    audio.play();
-  }
+  play_alarm_sound();
 
   timer_complete_interval = timer_set_interval(function () {
     // Increment overtime counter
     overtime_seconds++;
+
+    // Optional repeating alarm: ring again every few seconds for the first minute
+    if (
+      repeat_alarm &&
+      overtime_seconds <= REPEAT_ALARM_SECONDS &&
+      overtime_seconds % REPEAT_ALARM_EVERY_SECONDS === 0
+    ) {
+      play_alarm_sound();
+    }
 
     // Update timer display with negative time
     update_timer(-overtime_seconds);
@@ -482,8 +500,36 @@ function reset_timer() {
   timer_is_complete = 0;
 }
 
+// Typed timer input can be minutes ("25"), hours and minutes with a colon
+// ("1:30") or with an h ("3h23"). Returns total minutes, capped at 999.
+var MAX_TIMER_MINUTES = 999;
+
+function parse_timer_input(text) {
+  text = String(text || "").trim().toLowerCase();
+  var sep = text.indexOf(":") !== -1 ? ":" : text.indexOf("h") !== -1 ? "h" : null;
+  var minutes;
+  if (sep) {
+    var parts = text.split(sep);
+    var hours = parseFloat(parts[0]) || 0;
+    var mins = parseFloat((parts[1] || "").replace("m", "")) || 0;
+    minutes = hours * 60 + mins;
+  } else {
+    minutes = parseFloat(text) || 0;
+  }
+  return Math.min(minutes, MAX_TIMER_MINUTES);
+}
+
+function describe_timer_input(text) {
+  var total = parse_timer_input(text);
+  var has_hours = /[:h]/i.test(String(text));
+  if (!has_hours) return text + " mins";
+  var h = Math.floor(total / 60);
+  var m = Math.round(total - h * 60);
+  return text + " = " + h + "h " + m + "m";
+}
+
 function show_input_minutes() {
-  ui_doc().querySelector("#input-minutes").innerHTML = input_minutes + " mins";
+  ui_doc().querySelector("#input-minutes").textContent = describe_timer_input(input_minutes);
   ui_doc().querySelector("#input-minutes").style.display = "flex";
 }
 
@@ -619,7 +665,7 @@ function catch_keypress(e) {
 
   // start new timer
   if (e.key == "Enter" || e.key == "Return") {
-    set_timer(input_minutes);
+    set_timer(parse_timer_input(input_minutes));
     reset_and_restart_timer();
     ui_doc().querySelector("#input-minutes").style.display = "none";
     input_minutes = "";
@@ -631,6 +677,12 @@ function catch_keypress(e) {
     timer_clear_interval(interval);
     interval = null;
     input_minutes += e.key;
+    show_input_minutes();
+  }
+
+  // hours separator: "1:30" or "1h30" means 1 hour 30 minutes
+  if ((e.key == ":" || e.key == "h" || e.key == "H") && /^[0-9]+$/.test(input_minutes)) {
+    input_minutes += e.key == ":" ? ":" : "h";
     show_input_minutes();
   }
 
@@ -881,6 +933,12 @@ function restore_config() {
       }
       update_gamification_panel();
 
+      // restore repeat_alarm (default off)
+      repeat_alarm = config["repeat_alarm"] === true;
+      if (ui_doc().getElementById("config_repeat_alarm")) {
+        ui_doc().getElementById("config_repeat_alarm").checked = repeat_alarm;
+      }
+
       // restore show_hover_controls
       if (typeof config["show_hover_controls"] === 'undefined') {
         show_hover_controls = false;
@@ -960,6 +1018,8 @@ function save_config() {
         show_scoring = o.checked;
       } else if (o.name === "show_hover_controls") {
         show_hover_controls = o.checked;
+      } else if (o.name === "repeat_alarm") {
+        repeat_alarm = o.checked;
       } else if (o.name === "resurface_existing_window") {
         // Sync with chrome.storage.local for background script access
         if (window.chrome && window.chrome.runtime && window.chrome.runtime.id) {

@@ -41,6 +41,7 @@ Available as both a **browser extension** and a **desktop application** (Electro
 ## Keyboard Shortcuts
 - **Space** or **P**: Pause/Resume timer
 - **1-999**: Set timer for specified minutes (press Enter to start)
+- **1:30** or **3h23**: Set timer in hours and minutes (press Enter to start)
 - **R**: Restart current timer
 - **T**: Open/close task view
 - **?**: Toggle settings panel  
