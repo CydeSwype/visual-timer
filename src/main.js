@@ -737,6 +737,11 @@ function catch_keypress(e) {
     next_task();
   }
 
+  // turn focus music on or off
+  if ((e.key == "m" || e.key == "M") && window.keytimerMusic && window.keytimerMusic.toggle) {
+    window.keytimerMusic.toggle();
+  }
+
   // float the timer on top of other windows (Chrome extension)
   if ((e.key == "f" || e.key == "F") && window.keytimerFloat && window.keytimerFloat.supported) {
     window.keytimerFloat.toggle();
