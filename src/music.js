@@ -326,25 +326,16 @@
   // ---- YouTube link ---------------------------------------------------------
   // YouTube won't play inside KeyTimer's own pages (Error 153), and its player
   // has to stay visible, which would cover the timer. So the player opens on
-  // its own: a browser tab in the Chrome extension, a small window in the Mac
-  // app. It loads a small page we host on GitHub Pages and plays and pauses
-  // with the timer.
-  var YT_PAGE = "https://cydeswype.github.io/visual-timer/youtube-player.html";
-  var YT_PAGE_ORIGIN = "https://cydeswype.github.io";
-  var YT_TAB_KEY = "focus_music_yt_tab";
+  // its own and plays and pauses with the timer: in the Chrome extension, the
+  // real youtube.com page in a browser tab; in the Mac app, a small window
+  // with a player page we host on GitHub Pages.
+  var YT_TAB_KEY = "focus_music_youtube_tab";
 
   var yt_state = "stopped"; // what the timer wants: "playing", "paused" or "stopped"
 
   function yt_status(text) {
     var el = doc().getElementById("music_youtube_status");
     if (el) el.textContent = text || "";
-  }
-
-  function yt_error_text(code) {
-    code = Number(code);
-    if (code === 101 || code === 150) return "This video's owner doesn't allow it to play in other apps.";
-    if (code === 100) return "That video isn't available.";
-    return "YouTube couldn't play that link.";
   }
 
   function electron_api() {
@@ -355,8 +346,14 @@
     return typeof chrome !== "undefined" && chrome.tabs && chrome.runtime && chrome.runtime.id;
   }
 
-  // -- Chrome extension: one reused tab, controlled over a runtime port --
-  var yt_port = null;
+  // -- Chrome extension: the real youtube.com page in one reused tab --
+  // Opening youtube.com itself (not an embed) means the person's own YouTube
+  // sign-in applies, so Premium members get no ads, and YouTube usually lets
+  // its own page start playing on its own. KeyTimer plays and pauses the
+  // video with chrome.scripting, which needs access to youtube.com. That
+  // access is optional and only asked for when someone picks the YouTube
+  // option, so nobody else sees a permission prompt.
+  var YT_ORIGINS = { origins: ["https://www.youtube.com/*"] };
 
   function yt_tab() {
     try {
@@ -373,65 +370,114 @@
     } catch (e) {}
   }
 
-  function tab_url() {
-    return YT_PAGE + "?v=" + encodeURIComponent(settings.youtube_id) + "&ext=" + encodeURIComponent(chrome.runtime.id);
+  function watch_url() {
+    return "https://www.youtube.com/watch?v=" + encodeURIComponent(settings.youtube_id);
   }
 
-  function chrome_send(cmd, value) {
-    if (yt_port) {
-      try {
-        yt_port.postMessage({ cmd: cmd, value: value });
-      } catch (e) {
-        yt_port = null;
-      }
+  // Must run from a click or change, because Chrome only shows the prompt then
+  function ask_youtube_access(done) {
+    if (!has_tabs() || !chrome.permissions) return done && done(true);
+    chrome.permissions.contains(YT_ORIGINS, function (has) {
+      if (has) return done && done(true);
+      chrome.permissions.request(YT_ORIGINS, function (granted) {
+        void chrome.runtime.lastError;
+        if (!granted) yt_status("KeyTimer needs access to youtube.com to play and pause the video with your timer.");
+        if (done) done(!!granted);
+      });
+    });
+  }
+
+  // Runs inside the YouTube tab. Waits for the video, then plays, pauses or
+  // sets the volume. Returns a short result for KeyTimer.
+  function yt_in_page(cmd, value) {
+    function find() {
+      return document.querySelector("#movie_player video") || document.querySelector("video");
     }
+    return new Promise(function (resolve) {
+      var tries = 0;
+      (function wait() {
+        var v = find();
+        if (!v) {
+          if (++tries > 40) return resolve("no-video");
+          return setTimeout(wait, 250);
+        }
+        v.loop = true; // keep playing the same video, don't jump to the next one
+        if (cmd === "volume") {
+          v.volume = Math.max(0, Math.min(1, Number(value) / 100 || 0));
+          return resolve("ok");
+        }
+        if (cmd === "pause") {
+          v.pause();
+          return resolve("ok");
+        }
+        var p = v.play();
+        if (p && p.then) p.then(function () { resolve("ok"); }, function () { resolve("blocked"); });
+        else resolve("ok");
+      })();
+    });
+  }
+
+  // A tab that was just opened may not be on youtube.com yet, so retry for a
+  // while. A newer play or pause replaces an older one that's still retrying.
+  var latest_play_pause = null;
+
+  function chrome_send(cmd, value) {
+    var job = { cmd: cmd, value: value === undefined ? null : value, tries: 0 };
+    if (cmd !== "volume") latest_play_pause = job;
+    run_job(job);
+  }
+
+  function run_job(job) {
+    var t = yt_tab();
+    if (!t || !chrome.scripting) return;
+    if (job.cmd !== "volume" && job !== latest_play_pause) return;
+    chrome.scripting.executeScript(
+      { target: { tabId: t.id }, func: yt_in_page, args: [job.cmd, job.value] },
+      function (results) {
+        if (chrome.runtime.lastError) {
+          // Still loading (or closed): try again for up to about 15 seconds
+          if (++job.tries < 30) setTimeout(function () { run_job(job); }, 500);
+          return;
+        }
+        var r = results && results[0] && results[0].result;
+        if (r === "blocked") yt_status("Chrome wants a click on the YouTube tab before it plays sound.");
+        else if (r === "ok" && job.cmd === "play") yt_status("");
+      },
+    );
   }
 
   function chrome_open() {
-    var t = yt_tab();
-    var create = function () {
-      chrome.tabs.create({ url: tab_url(), active: true }, function (tab) {
-        if (tab) set_yt_tab({ id: tab.id, video: settings.youtube_id });
-      });
-    };
-    if (!t) return create();
-    chrome.tabs.get(t.id, function (tab) {
-      if (chrome.runtime.lastError || !tab) return create();
-      if (t.video !== settings.youtube_id) {
-        chrome.tabs.update(t.id, { url: tab_url() });
-        set_yt_tab({ id: t.id, video: settings.youtube_id });
-      } else {
-        chrome_send("play");
+    chrome.permissions.contains(YT_ORIGINS, function (has) {
+      if (!has) {
+        yt_status("Turn the YouTube option off and on again to give KeyTimer access to youtube.com.");
+        return;
       }
+      var create = function () {
+        chrome.tabs.create({ url: watch_url(), active: true }, function (tab) {
+          if (!tab) return;
+          set_yt_tab({ id: tab.id, video: settings.youtube_id });
+          chrome_send("volume", settings.volume);
+          chrome_send(yt_state === "playing" ? "play" : "pause");
+        });
+      };
+      var t = yt_tab();
+      if (!t) return create();
+      chrome.tabs.get(t.id, function (tab) {
+        if (chrome.runtime.lastError || !tab) return create();
+        if (t.video !== settings.youtube_id) {
+          chrome.tabs.update(t.id, { url: watch_url() });
+          set_yt_tab({ id: t.id, video: settings.youtube_id });
+        }
+        chrome_send("volume", settings.volume);
+        chrome_send(yt_state === "playing" ? "play" : "pause");
+      });
     });
   }
 
   function chrome_close() {
     var t = yt_tab();
     set_yt_tab(null);
-    yt_port = null;
     if (t) chrome.tabs.remove(t.id, function () { void chrome.runtime.lastError; });
-  }
-
-  if (has_tabs() && chrome.runtime.onConnectExternal) {
-    chrome.runtime.onConnectExternal.addListener(function (port) {
-      var origin = port.sender && (port.sender.origin || port.sender.url || "");
-      if (port.name !== "keytimer-yt" || origin.indexOf(YT_PAGE_ORIGIN) !== 0) return;
-      yt_port = port;
-      port.onMessage.addListener(function (m) {
-        if (!m || typeof m !== "object") return;
-        if (m.state === "ready") {
-          yt_status("");
-          chrome_send("volume", settings.volume);
-          chrome_send(yt_state === "playing" ? "play" : "pause");
-        } else if (m.state === "error") {
-          yt_status(yt_error_text(m.code));
-        }
-      });
-      port.onDisconnect.addListener(function () {
-        if (yt_port === port) yt_port = null;
-      });
-    });
   }
 
   // -- Both apps --
@@ -525,6 +571,7 @@
       settings.enabled = enabled.checked;
       save_settings();
       if (!settings.enabled) yt_close();
+      else if (settings.source === "youtube" && settings.youtube_id) ask_youtube_access();
       unlock();
       sync();
     });
@@ -532,6 +579,7 @@
       settings.source = source.value;
       save_settings();
       if (settings.source !== "youtube") yt_close();
+      else if (settings.enabled) ask_youtube_access();
       show_rows();
       sync();
     });
@@ -546,9 +594,13 @@
       settings.youtube_id = id;
       if (id) link.value = "https://www.youtube.com/watch?v=" + id;
       save_settings();
-      if (!id) yt_close();
-      // Load the new video on the next check if music is already playing
-      else if (changed && yt_state !== "stopped") yt_state = "stopped";
+      if (!id) {
+        yt_close();
+      } else {
+        if (settings.enabled && settings.source === "youtube") ask_youtube_access();
+        // Load the new video on the next check if music is already playing
+        if (changed && yt_state !== "stopped") yt_state = "stopped";
+      }
       sync();
     });
     volume.addEventListener("input", function () {
