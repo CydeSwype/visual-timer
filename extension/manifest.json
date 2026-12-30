@@ -3,7 +3,11 @@
   "version": "1.6.2",
   "description": "A visual timer to help you focus on your current task.",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://www.youtube.com/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -11,9 +15,6 @@
   },
   "action": {},
   "content_scripts": [],
-  "externally_connectable": {
-    "matches": ["https://cydeswype.github.io/visual-timer/*"]
-  },
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
