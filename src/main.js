@@ -240,6 +240,9 @@ function update_hover_controls() {
       hover_controls.classList.remove('enabled');
     }
   }
+  // Keep room for the buttons so they never cover the task label
+  const timer_el = ui_doc().getElementById('timer');
+  if (timer_el) timer_el.classList.toggle('controls-on', !!show_hover_controls);
 }
 
 function award_point() {
@@ -1553,7 +1556,8 @@ function init() {
   // Float-on-top button (Chrome extension only; hidden where unsupported)
   var float_button = ui_doc().getElementById("float-button");
   if (float_button && window.keytimerFloat && window.keytimerFloat.supported) {
-    float_button.style.display = "block";
+    // flex, like the other toolbar buttons, so the icon stays centered
+    float_button.style.display = "flex";
     var float_shortcut = ui_doc().getElementById("float-shortcut");
     if (float_shortcut) float_shortcut.style.display = "";
     float_button.addEventListener("click", function () {
