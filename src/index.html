@@ -1,193 +1,231 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
     <title>KeyTimer</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="styles.css"/>
     <link rel="stylesheet" href="music.css"/>
 </head>
-</html>
-<body id="body" style="background:#fff">
+<body id="body">
     <div id="config">
-        <div class="settings-card">
-        <h2>Settings</h2>
-        <div class="settings-row">
-            <label for="config_mode">Mode (sets the options below; you can still change each one):</label>
-            <select class="config_el" name="mode" id="config_mode">
-                <option value="focus">Focus: tasks, points and streaks</option>
-                <option value="classroom">Classroom: repeating alarm, on-screen buttons, no points</option>
-            </select>
-        </div>
-        <div class="settings-row">
-            <label for="config_ding">Ding on timer complete:</label>
-            <input type="checkbox" class="checkbox config_el" name="ding" id="config_ding" checked="true"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_repeat_alarm">Repeat ding every 5 seconds for a minute:</label>
-            <input type="checkbox" class="checkbox config_el" name="repeat_alarm" id="config_repeat_alarm"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_custom_audio">Custom ding sound:</label>
-            <input type="file" class="config_el" name="custom_audio" accept=".mp3,.wav" id="config_custom_audio" style="width:180px"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_bgcolor">Timer background color:</label>
-            <input type="color" class="config_el" name="bgcolor" value="#cc6633" id="config_bgcolor"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_points_threshold">Daily points needed for streak (minutes of task work):</label>
-            <input type="number" class="config_el" name="daily_points_threshold" value="100" id="config_points_threshold" min="1" max="1000" step="1"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_show_scoring">Show scoring (points & streak):</label>
-            <input type="checkbox" class="checkbox config_el" name="show_scoring" id="config_show_scoring" checked="true"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_show_hover_controls">Show hover controls (play/pause & reset buttons):</label>
-            <input type="checkbox" class="checkbox config_el" name="show_hover_controls" id="config_show_hover_controls"/>
-        </div>
-        <div class="settings-row">
-            <label for="config_resurface_existing_window">Resurface existing window (instead of creating new):</label>
-            <input type="checkbox" class="checkbox config_el" name="resurface_existing_window" id="config_resurface_existing_window" checked="true"/>
-        </div>
-        <div class="settings-row" id="always-on-top-row" style="display: none;">
-            <label for="config_always_on_top">Always on top (desktop app only):</label>
-            <input type="checkbox" class="checkbox config_el" name="always_on_top" id="config_always_on_top"/>
-        </div>
-        <div class="settings-row">
-            <label for="music_enabled">Play focus music while the timer runs:</label>
-            <input type="checkbox" class="checkbox" id="music_enabled"/>
-        </div>
-        <div class="settings-row">
-            <label for="music_source">Music:</label>
-            <select id="music_source">
-                <option value="builtin">KeyTimer focus tracks (shuffled)</option>
-                <option value="youtube">A YouTube video I choose</option>
-            </select>
-        </div>
-        <div class="settings-row vertical" id="music-youtube-row" style="display: none;">
-            <label for="music_youtube_link">YouTube link:</label>
-            <input type="text" id="music_youtube_link" placeholder="https://www.youtube.com/watch?v=..."/>
-            <p class="music-note">Opens in its own browser tab (a small window in the Mac app) that plays and pauses with your timer. Ads may play unless you have YouTube Premium.</p>
-            <p class="music-note" id="music_youtube_status"></p>
-        </div>
-        <div class="settings-row">
-            <label for="music_volume">Music volume:</label>
-            <input type="range" id="music_volume" min="0" max="100" step="1" value="60"/>
-        </div>
-        <div class="settings-row save-button-row">
-            <input type="button" class="button save-btn" value="Save Settings" id="save_config_button"/>
-        </div>
-        </div>
-        <hr/>
-        <div class="block info-block">
-            <h3>How scoring works</h3>
-            <ul class="info-list">
-            <li>Earn 1 point per minute when task timer is running</li>
-            <li>Maintain a streak by earning enough points daily</li>
-            <li>Only task list timers earn points (not manual timers)</li>
-            <li>Set the daily target above to customize your streak difficulty</li>
-            <li>Points reset automatically at midnight local time</li>
-            </ul>
-        </div>
-        <hr/>
-        <div class="block keyboard-shortcuts-block">
-            <h3>Keyboard Shortcuts</h3>
-            <div class="shortcuts-list">
-                <div class="shortcut-item">
-                    <span class="shortcut-key">Space</span> or <span class="shortcut-key">P</span>
-                    <span class="shortcut-desc">Pause/Resume</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">1-999</span>
-                    <span class="shortcut-desc">Set timer for [1-999] mins (Enter to start). Use : or h for hours, e.g. 1:30 or 3h23</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">R</span>
-                    <span class="shortcut-desc">Restart timer</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">T</span>
-                    <span class="shortcut-desc">Task view</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">?</span>
-                    <span class="shortcut-desc">Toggle settings panel</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">&gt;</span>
-                    <span class="shortcut-desc">Mark current task complete and begin next task</span>
-                </div>
-                <div class="shortcut-item" id="float-shortcut" style="display: none;">
-                    <span class="shortcut-key">F</span>
-                    <span class="shortcut-desc">Float timer on top of other windows (Chrome)</span>
-                </div>
-                <div class="shortcut-item">
-                    <span class="shortcut-key">Esc</span>
-                    <span class="shortcut-desc">Close any open panels</span>
+        <div class="panel">
+            <div class="panel-header">
+                <h2>Settings</h2>
+                <button type="button" class="panel-close" id="save_config_button" aria-label="Close settings" title="Close (Esc)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+
+            <div class="section-title first">Timer</div>
+            <div class="card">
+                <div class="settings-row">
+                    <label for="config_mode">Mode</label>
+                    <select class="config_el" name="mode" id="config_mode">
+                        <option value="focus">Focus: tasks and streaks</option>
+                        <option value="classroom">Classroom: big buttons, loud alarm</option>
+                    </select>
                 </div>
             </div>
+
+            <div class="section-title">When time is up</div>
+            <div class="card">
+                <div class="settings-row">
+                    <label for="config_ding">Play a sound</label>
+                    <input type="checkbox" class="switch config_el" name="ding" id="config_ding" checked/>
+                </div>
+                <div class="settings-row">
+                    <label for="config_repeat_alarm">Repeat it every 5 seconds for a minute</label>
+                    <input type="checkbox" class="switch config_el" name="repeat_alarm" id="config_repeat_alarm"/>
+                </div>
+                <div class="settings-row">
+                    <span class="row-label">Sound</span>
+                    <label class="file-btn">Choose a file…
+                        <input type="file" class="config_el" name="custom_audio" accept=".mp3,.wav" id="config_custom_audio" aria-label="Choose a custom sound file"/>
+                    </label>
+                </div>
+            </div>
+
+            <div class="section-title">Look</div>
+            <div class="card">
+                <div class="settings-row">
+                    <span class="row-label" id="theme_label">Theme</span>
+                    <input type="hidden" class="config_el" name="theme" id="config_theme" value="auto"/>
+                    <div class="segmented" role="group" aria-labelledby="theme_label" data-target="config_theme">
+                        <button type="button" data-value="light">Light</button>
+                        <button type="button" data-value="dark">Dark</button>
+                        <button type="button" data-value="auto">Auto</button>
+                    </div>
+                </div>
+                <div class="settings-row">
+                    <span class="row-label" id="progress_label">Show progress as</span>
+                    <input type="hidden" class="config_el" name="progress_style" id="config_progress_style" value="fill"/>
+                    <div class="segmented" role="group" aria-labelledby="progress_label" data-target="config_progress_style">
+                        <button type="button" data-value="fill">Fill window</button>
+                        <button type="button" data-value="bar">Bar</button>
+                    </div>
+                </div>
+                <div class="settings-row">
+                    <span class="row-label" id="color_label">Color</span>
+                    <div class="swatches" role="group" aria-labelledby="color_label">
+                        <button type="button" class="swatch" data-color="#2f7d6d" style="background:#2f7d6d" aria-label="Sage"></button>
+                        <button type="button" class="swatch" data-color="#2f62c9" style="background:#2f62c9" aria-label="Blue"></button>
+                        <button type="button" class="swatch" data-color="#7a4fb0" style="background:#7a4fb0" aria-label="Plum"></button>
+                        <button type="button" class="swatch" data-color="#cc6633" style="background:#cc6633" aria-label="Classic orange"></button>
+                        <button type="button" class="swatch" data-color="#57524b" style="background:#57524b" aria-label="Graphite"></button>
+                        <input type="color" class="config_el" name="bgcolor" value="#2f7d6d" id="config_bgcolor" aria-label="Pick any color" title="Pick any color"/>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-title">Focus music</div>
+            <div class="card">
+                <div class="settings-row">
+                    <label for="music_enabled">Play while the timer runs</label>
+                    <input type="checkbox" class="switch" id="music_enabled"/>
+                </div>
+                <div class="settings-row">
+                    <label for="music_source">Music</label>
+                    <select id="music_source">
+                        <option value="builtin">KeyTimer tracks, shuffled</option>
+                        <option value="youtube">A YouTube video I choose</option>
+                    </select>
+                </div>
+                <div class="settings-row vertical" id="music-youtube-row" style="display: none;">
+                    <label for="music_youtube_link">YouTube link</label>
+                    <input type="text" id="music_youtube_link" placeholder="https://www.youtube.com/watch?v=..."/>
+                    <p class="music-note">Opens in its own browser tab (a small window in the Mac app) that plays and pauses with your timer. Ads may play unless you have YouTube Premium.</p>
+                    <p class="music-note" id="music_youtube_status"></p>
+                </div>
+                <div class="settings-row">
+                    <label for="music_volume">Volume</label>
+                    <input type="range" id="music_volume" min="0" max="100" step="1" value="60"/>
+                </div>
+            </div>
+
+            <div class="section-title">Points and streaks</div>
+            <div class="card">
+                <div class="settings-row">
+                    <label for="config_show_scoring">Show points and streak</label>
+                    <input type="checkbox" class="switch config_el" name="show_scoring" id="config_show_scoring" checked/>
+                </div>
+                <div class="settings-row">
+                    <label for="config_points_threshold">Daily goal (minutes of task work)</label>
+                    <input type="number" class="config_el" name="daily_points_threshold" value="100" id="config_points_threshold" min="1" max="1000" step="1"/>
+                </div>
+            </div>
+
+            <div class="section-title">Window</div>
+            <div class="card">
+                <div class="settings-row">
+                    <label for="config_show_hover_controls">Show play and restart buttons</label>
+                    <input type="checkbox" class="switch config_el" name="show_hover_controls" id="config_show_hover_controls"/>
+                </div>
+                <div class="settings-row">
+                    <label for="config_resurface_existing_window">Reuse the open timer window</label>
+                    <input type="checkbox" class="switch config_el" name="resurface_existing_window" id="config_resurface_existing_window" checked/>
+                </div>
+                <div class="settings-row" id="always-on-top-row" style="display: none;">
+                    <label for="config_always_on_top">Keep on top of other windows</label>
+                    <input type="checkbox" class="switch config_el" name="always_on_top" id="config_always_on_top"/>
+                </div>
+            </div>
+
+            <details class="card">
+                <summary>Keyboard shortcuts</summary>
+                <div class="shortcuts-list">
+                    <div class="shortcut-item"><span class="shortcut-key">Space</span> or <span class="shortcut-key">P</span><span class="shortcut-desc">Pause or resume</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">25</span><span class="shortcut-desc">Type minutes, then Return. 1:30 or 3h23 for hours</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">R</span><span class="shortcut-desc">Restart the timer</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">T</span><span class="shortcut-desc">Task list</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">&gt;</span><span class="shortcut-desc">Finish this task and start the next</span></div>
+                    <div class="shortcut-item" id="float-shortcut" style="display: none;"><span class="shortcut-key">F</span><span class="shortcut-desc">Float on top of other windows</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">?</span><span class="shortcut-desc">Settings</span></div>
+                    <div class="shortcut-item"><span class="shortcut-key">Esc</span><span class="shortcut-desc">Close this panel</span></div>
+                </div>
+            </details>
+            <details class="card">
+                <summary>How points work</summary>
+                <ul class="info-list">
+                    <li>You earn 1 point for each minute a task from your list is running.</li>
+                    <li>Reach your daily goal to keep your streak going.</li>
+                    <li>Timers you type in yourself don't earn points.</li>
+                    <li>Points reset at midnight.</li>
+                </ul>
+            </details>
+            <div class="panel-footer">Changes save as you go</div>
         </div>
     </div>
+
     <div id="task-list">
-        <div class="task-list-container">
-            <div class="task-list-header">
-                <h3>Task List</h3>
-                <a href="#" id="close_task_list_button" class="close-link">close</a>
+        <div class="panel">
+            <div class="panel-header">
+                <h2>Tasks</h2>
+                <button type="button" class="panel-close" id="close_task_list_button" aria-label="Close task list" title="Close (Esc)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
             </div>
             <div class="task template">
+                <span class="grip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="5" r="2"/><circle cx="16" cy="5" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="19" r="2"/><circle cx="16" cy="19" r="2"/></svg></span>
                 <div class="name"></div>
-                <div class="start button">start</div>
-                <div class="remove button">remove</div>
+                <span class="mins"></span>
+                <button type="button" class="start button" aria-label="Start task" title="Start"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+                <button type="button" class="remove button" aria-label="Remove task" title="Remove"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
-            <div class="task-form-container">
-                <form id="new_task_form">
-                <input type="text" name="new_task" id="new_task_input" value="" placeholder="mins - task (i.e. 20 - draft blog post)" class="task-input"/>
-                <input type="button" id="new_task_submit" value="add" class="add-btn"/>
-                </form>
-            </div>
+            <form id="new_task_form">
+                <input type="text" name="new_task" id="new_task_input" value="" placeholder="25 Write the report" class="task-input" aria-label="New task: minutes, then the task"/>
+                <button type="button" id="new_task_submit" class="add-btn" aria-label="Add task" title="Add">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+            </form>
+            <p class="task-help">Start with the minutes, then the task. Drag tasks to reorder them.</p>
             <div id="tasks"></div>
             <div id="task-summary">
                 <div class="sum"></div>
-                <div id="toast">You have reached the end of the task list</div>
+                <div id="toast">You've reached the end of your task list</div>
             </div>
         </div>
     </div>
+
     <div id="timer">
         <div id="fill"></div>
+        <div id="bar"><div id="bar-fill"></div></div>
         <div id="input-minutes" class="center"></div>
-        <div id="paused-message" class="center">PAUSED</div>
+        <div id="status-bar">
+            <div id="paused-message" class="status-chip">Paused</div>
+            <div id="done-chip" class="status-chip">Time's up</div>
+            <div id="gamification-panel">
+                <div id="points-display">Today 0 pts</div>
+                <div id="streak-display">0-day streak</div>
+            </div>
+        </div>
         <div class="center timer-value-container">
-            <span id="timer-value" style="color:#000">---</span>
+            <span id="timer-value">--:--</span>
         </div>
         <div id="timer-description"></div>
         <div id="hint"></div>
-        <div id="gamification-panel">
-            <div id="points-display">Today: 0 pts</div>
-            <div id="streak-display">&#128293; 0 day streak</div>
-        </div>
         <div id="hover-controls" class="hover-controls">
-            <button id="play-pause-btn" class="control-btn" title="Play/Pause (Space)">
-                ▶️
-            </button>
-            <button id="reset-btn" class="control-btn" title="Reset (R)">
-                🔄
+            <button type="button" id="play-pause-btn" class="control-btn" title="Pause (Space)" aria-label="Pause"></button>
+            <button type="button" id="reset-btn" class="control-btn" title="Restart (R)" aria-label="Restart">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4h4"/></svg>
             </button>
         </div>
-        <button id="tasklist-button" class="icon-btn" title="Task List">
-            📝
-        </button>
-        <button id="settings-button" class="icon-btn" title="Settings">
-            ⚙️
-        </button>
-        <button id="float-button" class="icon-btn" title="Float on top of other windows (F)" style="display: none;">
-            📌
-        </button>
-        <div id="float-error">Chrome couldn't open the floating timer. Try clicking 📌 again.</div>
+        <div id="toolbar">
+            <button type="button" id="float-button" class="icon-btn" title="Float on top of other windows (F)" aria-label="Float on top of other windows" style="display: none;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11" width="6.5" height="5.5" rx="1"/></svg>
+            </button>
+            <button type="button" id="tasklist-button" class="icon-btn" title="Task list (T)" aria-label="Task list">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
+            </button>
+            <button type="button" id="settings-button" class="icon-btn" title="Settings (?)" aria-label="Settings">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+            </button>
+        </div>
+        <div id="float-error">Chrome couldn't open the floating timer. Try the float button again.</div>
     </div>
 
     <script src="float.js"></script>
     <script src="main.js"></script>
     <script src="music.js"></script>
-
-    </body>
+</body>
 </html>

@@ -1,10 +1,4 @@
-/* Focus music settings */
+/* Focus music settings (layout comes from styles.css settings rows) */
 #music_youtube_link {
-  width: 180px;
-}
-
-.music-note {
-  font-size: 12px;
-  color: #666;
-  margin: 2px 0 0;
+  width: 100%;
 }
