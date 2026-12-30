@@ -237,6 +237,7 @@
 
   function builtin_play() {
     if (builtin_state === "playing") return;
+    stop_preview();
     if (!use_elements && !ensure_context()) use_elements = true;
     if (builtin_state === "paused" && current) {
       builtin_state = "playing";
@@ -661,8 +662,15 @@
   }
 
   // ---- Main loop ------------------------------------------------------------
+  function settings_showing() {
+    return typeof config_is_showing === "undefined" || !!config_is_showing;
+  }
+
   function sync() {
     listen_for_input(doc());
+    // A preview belongs to Settings: leaving Settings ends it, and the timer's
+    // own music (the picked track) carries on and follows play and pause
+    if (preview && !settings_showing()) stop_preview();
     var state = settings.enabled ? timer_state() : "stopped";
     var builtin = settings.source === "builtin";
     var youtube = settings.source === "youtube" && !!settings.youtube_id;
@@ -836,6 +844,12 @@
   function listen_for_input(d) {
     if (!d || d.__keytimerMusicInput) return;
     d.__keytimerMusicInput = true;
+    // Closing or hiding the window ends a preview too
+    d.addEventListener("visibilitychange", function () {
+      if (d.visibilityState === "hidden") stop_preview();
+    });
+    var w = d.defaultView;
+    if (w) w.addEventListener("pagehide", stop_preview);
     ["pointerdown", "keydown"].forEach(function (type) {
       d.addEventListener(type, unlock, true);
     });
