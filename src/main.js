@@ -87,15 +87,22 @@ var is_task_timer_running = false;
 var show_scoring = true;
 var show_hover_controls = false;
 
+// Dates for points and streaks use the user's local calendar day (YYYY-MM-DD),
+// so evening work isn't counted toward the next day as it was with UTC dates.
+function local_date_string(date) {
+  const d = date || new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
 function get_today_date_string() {
-  const today = new Date();
-  return today.toISOString().split('T')[0];
+  return local_date_string(new Date());
 }
 
 // For testing purposes - allows simulating different dates
 function get_test_date_string(date) {
   if (date) {
-    return date.toISOString().split('T')[0];
+    return local_date_string(date);
   }
   return get_today_date_string();
 }
@@ -185,13 +192,13 @@ function calculate_streak() {
   let daily_points = data.daily_points || {};
   let streak = 0;
   let d = new Date();
-  let today_str = d.toISOString().split('T')[0];
+  let today_str = local_date_string(d);
   // If today hasn't reached the threshold, start from yesterday
   if ((daily_points[today_str] || 0) < daily_points_threshold) {
     d.setDate(d.getDate() - 1);
   }
   for (let i = 0; i < 365; i++) {
-    let ds = d.toISOString().split('T')[0];
+    let ds = local_date_string(d);
     if ((daily_points[ds] || 0) >= daily_points_threshold) {
       streak++;
       d.setDate(d.getDate() - 1);
@@ -238,7 +245,7 @@ function award_point() {
   // Check if the date has changed since we last awarded a point
   const current_date = get_today_date_string();
   if (points_last_award_time) {
-    const last_award_date = new Date(points_last_award_time).toISOString().split('T')[0];
+    const last_award_date = local_date_string(new Date(points_last_award_time));
     if (current_date !== last_award_date) {
       // Date has changed, reset points for new day
       console.log(`Date changed from ${last_award_date} to ${current_date}, resetting points`);
@@ -263,7 +270,7 @@ function start_points_tracking() {
   // Check if the date has changed since we last tracked points
   const current_date = get_today_date_string();
   if (points_last_award_time) {
-    const last_award_date = new Date(points_last_award_time).toISOString().split('T')[0];
+    const last_award_date = local_date_string(new Date(points_last_award_time));
     if (current_date !== last_award_date) {
       // Date has changed, reset points for new day
       console.log(`Date changed from ${last_award_date} to ${current_date}, resetting points in start_points_tracking`);
@@ -735,8 +742,12 @@ function next_task() {
   console.log("task_description", task_description);
 
   // find the current task by matching the description text to the item in the task list
-  var current_task_description = ui_doc().querySelector(
-    "#tasks .task .start[description='" + task_description + "']",
+  // Compare attributes directly so task names with quotes or apostrophes still match
+  var current_task_description = Array.prototype.find.call(
+    ui_doc().querySelectorAll("#tasks .task .start"),
+    function (el) {
+      return el.getAttribute("description") === task_description;
+    },
   );
   if (current_task_description) {
     var current_task = current_task_description.parentNode;
@@ -1113,7 +1124,8 @@ function add_task(new_task_name, new_task_estimate, save = true) {
   var new_task = task_template.cloneNode(true);
   task_id = ui_doc().querySelectorAll("#tasks .task .start").length;
   new_task.classList.remove("template");
-  new_task.querySelector(".name").innerHTML =
+  // Task names are shown as plain text, never parsed as HTML
+  new_task.querySelector(".name").textContent =
     new_task_estimate + " - " + new_task_name;
   new_task.querySelector(".start").setAttribute("minutes", new_task_estimate);
   new_task.querySelector(".start").setAttribute("description", new_task_name);
