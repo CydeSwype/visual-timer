@@ -96,6 +96,19 @@ svg {
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
+  /* Space kept clear along the bottom, so the task label never sits under
+     the progress bar or the play and restart buttons */
+  --bar-space: 0px;
+  --ctl-size: clamp(36px, 9vh, 64px);
+  --ctl-space: 0px;
+}
+
+body.progress-bar #timer {
+  --bar-space: calc(max(10px, 5vh) + max(8px, 4.5vh));
+}
+
+#timer.controls-on {
+  --ctl-space: calc(var(--ctl-size) + 3vh);
 }
 
 /* Full-window fill: grows from the left as time passes */
@@ -226,11 +239,11 @@ body.progress-bar #bar {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  height: 28%;
+  top: 72%;
+  bottom: calc(var(--bar-space) + var(--ctl-space));
   z-index: 1;
   box-sizing: border-box;
-  padding: 0 6% 4vh;
+  padding: 0 6% 2vh;
   overflow: hidden;
   line-height: 1.2;
   font-size: min(8vw, 10vh);
@@ -240,10 +253,13 @@ body.progress-bar #bar {
   color: var(--ink);
 }
 
-body.progress-bar #timer-description {
-  bottom: calc(max(10px, 5vh) + max(8px, 4.5vh));
-  height: 22%;
-  padding-bottom: 1vh;
+/* With play and restart showing, the number moves up a little to make room */
+#timer.controls-on:has(#timer-description:not(:empty)) .timer-value-container {
+  height: 62%;
+}
+
+#timer.controls-on #timer-description {
+  top: 62%;
 }
 
 /* Top-left: status and points */
@@ -333,8 +349,9 @@ body.progress-bar #timer-description {
   right: 8px;
   z-index: 10;
   display: flex;
-  gap: 2px;
-  padding: 3px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--chip) 85%, transparent);
   opacity: 0.55;
@@ -398,10 +415,10 @@ body.progress-bar #timer-description {
 /* Play/pause and restart (optional, Classroom mode turns them on) */
 .hover-controls {
   position: absolute;
-  bottom: max(20px, 12vh);
+  bottom: calc(var(--bar-space) + 1.5vh);
   left: 50%;
   transform: translateX(-50%);
-  gap: 10px;
+  gap: 12px;
   opacity: 0;
   transition: opacity 0.3s ease;
   z-index: 10;
@@ -419,8 +436,9 @@ body.progress-bar #timer-description {
 }
 
 .control-btn {
-  width: max(44px, 9vh);
-  height: max(44px, 9vh);
+  width: var(--ctl-size);
+  height: var(--ctl-size);
+  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--line);
   background: var(--surface);
