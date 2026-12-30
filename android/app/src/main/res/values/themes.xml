@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window">#F8F6F2</color>
+    <color name="accent">#2F7D6D</color>
+    <color name="icon_background">#E2706C</color>
+    <style name="Theme.KeyTimer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+</resources>
