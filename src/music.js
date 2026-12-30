@@ -503,20 +503,22 @@
   }
 
   // Shows a short message on the timer screen, using the timer's toast
-  function timer_note(text) {
+  function timer_note(text, seconds) {
     var toast = doc().getElementById("toast");
     if (!toast) return;
-    var original = toast.textContent;
+    // Keep the toast's own message to put back, even if notes overlap
+    if (toast.__keytimerOriginal === undefined) toast.__keytimerOriginal = toast.textContent;
+    clearTimeout(toast.__keytimerNoteTimer);
     toast.textContent = text;
     toast.style.display = "block";
     toast.style.opacity = "1";
-    setTimeout(function () {
+    toast.__keytimerNoteTimer = setTimeout(function () {
       toast.style.opacity = "0";
-      setTimeout(function () {
+      toast.__keytimerNoteTimer = setTimeout(function () {
         toast.style.display = "none";
-        toast.textContent = original;
+        toast.textContent = toast.__keytimerOriginal;
       }, 1000);
-    }, 5000);
+    }, (seconds || 5) * 1000);
   }
 
   // Runs inside the YouTube tab. Waits for the video, then plays, pauses or
@@ -823,8 +825,26 @@
     volume.addEventListener("change", save_settings);
   }
 
-  // Exposed for tests and for anyone poking around in the console
+  // The M key: turns focus music on or off without opening Settings
+  function toggle_enabled() {
+    settings.enabled = !settings.enabled;
+    save_settings();
+    var box = doc().getElementById("music_enabled");
+    if (box) box.checked = settings.enabled;
+    if (!settings.enabled) {
+      stop_preview();
+      yt_close();
+    } else {
+      if (youtube_wanted()) ask_youtube_access(); // a key press counts, so Chrome can ask here
+      unlock();
+    }
+    sync();
+    timer_note(settings.enabled ? "Focus music on" : "Focus music off", 1.5);
+  }
+
+  // Exposed for main.js's shortcuts, for tests, and for the console
   window.keytimerMusic = {
+    toggle: toggle_enabled,
     parse_youtube_id: parse_youtube_id,
     tracks: TRACKS,
     settings: function () {
