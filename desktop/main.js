@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -194,18 +194,6 @@ app.whenReady().then(() => {
       app.dock.setIcon(path.join(__dirname, 'assets/icon.png'));
     }
   }
-
-  // Focus music: YouTube's embedded player needs an HTTPS Referer that names
-  // the app. Pages loaded from file:// send none, so add one for YouTube only.
-  session.defaultSession.webRequest.onBeforeSendHeaders(
-    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*'] },
-    (details, callback) => {
-      if (!details.requestHeaders.Referer) {
-        details.requestHeaders.Referer = 'https://com.iandmiller.visualtimer/';
-      }
-      callback({ requestHeaders: details.requestHeaders });
-    }
-  );
 
   createWindow();
 
