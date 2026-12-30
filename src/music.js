@@ -24,6 +24,8 @@
     "music/Steady_Pulse_x_Deep_Work_Groove_Mashup.m4a": 5696736 / 48000,
     "music/Steady_Warmth.m4a": 1524000 / 48000,
     "music/Warm_Tape_Saturation.m4a": 3156096 / 48000,
+    "music/Steady_Hope.m4a": 4253760 / 48000,
+    "music/Rain_on_the_Strings.m4a": 3897264 / 48000,
   };
   var TRACKS = Object.keys(LOOP_SECONDS);
   var STORAGE_KEY = "focus_music";
