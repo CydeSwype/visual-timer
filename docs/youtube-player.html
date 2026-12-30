@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="robots" content="noindex" />
+  <title>KeyTimer focus music player</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    #player { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <!--
+    KeyTimer's "your YouTube link" focus music plays here. The Mac app and the
+    Chrome extension load this https page in a small frame, because YouTube
+    won't play inside pages that have no https address (Error 153).
+    KeyTimer sends {keytimer_yt: {cmd: "play" | "pause" | "volume", value}}
+    and this page answers with {keytimer_yt: {state: "ready" | "error" | "change", ...}}.
+  -->
+  <div id="player"></div>
+  <script>
+    (function () {
+      var id = new URLSearchParams(location.search).get("v") || "";
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) id = "";
+      var player = null;
+      var ready = false;
+      var pending = [];
+
+      function send(msg) {
+        if (window.parent !== window) window.parent.postMessage({ keytimer_yt: msg }, "*");
+      }
+
+      function run(c) {
+        if (!ready) { pending.push(c); return; }
+        if (c.cmd === "play") player.playVideo();
+        else if (c.cmd === "pause") player.pauseVideo();
+        else if (c.cmd === "volume") player.setVolume(Math.max(0, Math.min(100, Number(c.value) || 0)));
+      }
+
+      window.addEventListener("message", function (e) {
+        if (e.source !== window.parent) return;
+        var c = e.data && e.data.keytimer_yt;
+        if (c && typeof c === "object" && typeof c.cmd === "string") run(c);
+      });
+
+      window.onYouTubeIframeAPIReady = function () {
+        if (!id) { send({ state: "error", code: 2 }); return; }
+        player = new YT.Player("player", {
+          videoId: id,
+          host: "https://www.youtube-nocookie.com",
+          playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: id },
+          events: {
+            onReady: function () {
+              ready = true;
+              pending.splice(0).forEach(run);
+              send({ state: "ready" });
+            },
+            onError: function (e) { send({ state: "error", code: e.data }); },
+            onStateChange: function (e) { send({ state: "change", value: e.data }); }
+          }
+        });
+      };
+    })();
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

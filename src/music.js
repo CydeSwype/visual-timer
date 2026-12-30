@@ -23,6 +23,7 @@
     "music/Steady_Pulse_1.m4a": 3038208 / 48000,
     "music/Steady_Pulse_x_Deep_Work_Groove_Mashup.m4a": 5696736 / 48000,
     "music/Steady_Warmth.m4a": 1524000 / 48000,
+    "music/Warm_Tape_Saturation.m4a": 3156096 / 48000,
   };
   var TRACKS = Object.keys(LOOP_SECONDS);
   var STORAGE_KEY = "focus_music";
@@ -292,7 +293,7 @@
       master.gain.setTargetAtTime(v / 100, ctx.currentTime, 0.05);
     }
     if (current && current.el && builtin_state === "playing") current.el.volume = v / 100;
-    yt_command("setVolume", [v]);
+    yt_command("volume", v);
   }
 
   // ---- YouTube ------------------------------------------------------------
@@ -331,43 +332,67 @@
     return doc().getElementById("music-yt");
   }
 
-  function yt_command(func, args) {
+  // YouTube refuses to play inside pages that have no https address (the Mac
+  // app's file:// page and the extension's chrome-extension:// page show
+  // "Error 153"). So the player lives on a small https page we host, and this
+  // file talks to that page with postMessage.
+  var YT_PAGE = "https://cydeswype.github.io/visual-timer/youtube-player.html";
+  var YT_PAGE_ORIGIN = "https://cydeswype.github.io";
+
+  function yt_command(cmd, value) {
     var f = yt_frame();
     if (!f || !f.contentWindow) return;
-    f.contentWindow.postMessage(
-      JSON.stringify({ event: "command", func: func, args: args || [] }),
-      "*",
-    );
+    f.contentWindow.postMessage({ keytimer_yt: { cmd: cmd, value: value } }, YT_PAGE_ORIGIN);
+  }
+
+  function yt_status(text) {
+    var el = doc().getElementById("music_youtube_status");
+    if (el) el.textContent = text || "";
+  }
+
+  // The timer can move into the floating window, so listen on whichever
+  // window holds the player
+  function on_yt_message(e) {
+    if (e.origin !== YT_PAGE_ORIGIN) return;
+    var f = yt_frame();
+    if (!f || e.source !== f.contentWindow) return;
+    var m = e.data && e.data.keytimer_yt;
+    if (!m || typeof m !== "object") return;
+    if (m.state === "ready") {
+      yt_ready = true;
+      yt_command("volume", settings.volume);
+      if (yt_state === "playing") yt_command("play");
+    } else if (m.state === "error") {
+      var code = Number(m.code);
+      yt_status(
+        code === 101 || code === 150
+          ? "This video's owner doesn't allow it to play in other apps."
+          : code === 100
+            ? "That video isn't available."
+            : "YouTube couldn't play that link.",
+      );
+    }
   }
 
   function yt_mount() {
     var panel = yt_panel();
     if (!panel) return null;
+    var w = doc().defaultView;
+    if (w && !w.__keytimerYtListening) {
+      w.addEventListener("message", on_yt_message);
+      w.__keytimerYtListening = true;
+    }
     var f = yt_frame();
     if (f && f.getAttribute("data-video") === settings.youtube_id) return f;
     if (f) f.remove();
     yt_ready = false;
+    yt_status("");
     f = doc().createElement("iframe");
     f.id = "music-yt-frame";
     f.setAttribute("data-video", settings.youtube_id);
     f.setAttribute("allow", "autoplay; encrypted-media");
-    f.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     f.title = "Focus music (YouTube)";
-    var origin = location.protocol === "https:" || location.protocol === "http:" ? location.origin : "";
-    f.src =
-      "https://www.youtube-nocookie.com/embed/" +
-      encodeURIComponent(settings.youtube_id) +
-      "?enablejsapi=1&loop=1&playlist=" +
-      encodeURIComponent(settings.youtube_id) +
-      "&playsinline=1&rel=0" +
-      (origin ? "&origin=" + encodeURIComponent(origin) : "");
-    f.addEventListener("load", function () {
-      yt_ready = true;
-      // Ask the player to send events, then apply the current state
-      f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: "keytimer" }), "*");
-      yt_command("setVolume", [settings.volume]);
-      if (yt_state === "playing") yt_command("playVideo");
-    });
+    f.src = YT_PAGE + "?v=" + encodeURIComponent(settings.youtube_id);
     panel.appendChild(f);
     return f;
   }
@@ -382,19 +407,19 @@
     yt_state = "playing";
     yt_show(true);
     yt_mount();
-    if (yt_ready) yt_command("playVideo");
+    if (yt_ready) yt_command("play");
   }
 
   function yt_pause() {
     if (yt_state !== "playing") return;
     yt_state = "paused";
-    yt_command("pauseVideo");
+    yt_command("pause");
   }
 
   function yt_stop() {
     if (yt_state === "stopped") return;
     yt_state = "stopped";
-    yt_command("pauseVideo");
+    yt_command("pause");
     yt_show(false);
   }
 
