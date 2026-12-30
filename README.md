@@ -1,149 +1,93 @@
-# KeyTimer (Visual Timer)
+# KeyTimer
 
-A keyboard-first productivity timer with task management and gamification features.
+A calm, keyboard-first visual timer. Type 25, press Return, and see time slip away at a glance. Built for classrooms, for people with ADHD, and for anyone who works better when time is visible.
 
-Available as both a **browser extension** and a **desktop application** (Electron).
+[![Download on the Mac App Store](https://img.shields.io/badge/Mac_App_Store-Download-000000?style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/id6757127749)
+[![Add to Chrome](https://img.shields.io/badge/Chrome_Web_Store-Add_to_Chrome-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ppdaimjdegannlbdhdlcehjlcngcboog)
 
-## Features
+Free, with no account, no ads and no tracking.
 
-### Core Timer Functionality
-- Pomodoro-style timer with visual progress bar
-- Keyboard shortcuts for quick control
-- Audio notifications when timer completes
-- Pause/resume functionality
-- **Float on top** (Chrome extension): press **F** or click 📌 to keep the timer above every other window, in any app. Uses Chrome's Document Picture-in-Picture, so it needs Chrome 116 or later and no extra permissions. The original timer window must stay open (it can be minimized). The desktop app has its own *Always on top* setting.
+![KeyTimer filling the window as time passes](appstore/screenshots/1-fill-window.png)
 
-### Task List Management
-- Add tasks with time estimates (format: "25 - Write report")
-- Start timers directly from task list
-- Automatically proceed to next task
-- Task summary with total time estimates
+## Get KeyTimer
 
-### 🎮 Gamification System (NEW!)
-- **Points System**: Earn 1 point for every minute a task timer is running
-- **Streak Tracking**: Maintain consecutive days with sufficient points
-- **Customizable Goals**: Adjust daily point threshold in settings (default: 100)
-- **Visual Feedback**: See real-time points and streak status
-- **Activity Indicator**: Lightning bolt (⚡) shows when points are being earned
+| Where | How |
+| --- | --- |
+| **Mac** | [Download from the Mac App Store](https://apps.apple.com/app/id6757127749) |
+| **Chrome** (and Chromebooks) | [Add to Chrome from the Chrome Web Store](https://chromewebstore.google.com/detail/ppdaimjdegannlbdhdlcehjlcngcboog) |
 
-#### How Points Work
-- Points are only earned when running timers from the Task List (not manual timers)
-- Timer must be actively running (not paused or expired)
-- 1 point = 1 minute of focused work time
-- Points are automatically saved and tracked daily
+## What it does
 
-#### Streak System
-- A streak day requires earning at least your set threshold of points
-- Streak counts consecutive days meeting the threshold
-- Customize the threshold in Settings to match your productivity goals
-- Current streak is displayed with a fire emoji (🔥)
+- **See time at a glance.** The whole window fills with color as time passes, or show a slim bar instead. A soft glow starts in the last minute.
+- **Start in two keystrokes.** Type `25`, `1:30` or `3h23` and press Return.
+- **Focus music, built in.** Nine original tracks play while the timer runs and stop when it stops. Shuffle them, or pick one as your focus cue. Press **M** to turn music on or off. Off by default.
+- **Bring your own YouTube.** Paste a link and it plays alongside the timer, pausing when the timer pauses.
+- **Plan tasks.** Press **T** and add tasks like `25 Grade essays`, then press **>** to finish one and start the next.
+- **Stay on top.** Keep the timer above other windows (Mac setting, or press **F** in Chrome).
+- **Focus and Classroom modes**, a short walkthrough on first launch, light and dark themes, and your choice of color.
+- **Optional points and streaks** for focused minutes, if you like that kind of nudge.
 
-## Keyboard Shortcuts
-- **Space** or **P**: Pause/Resume timer
-- **1-999**: Set timer for specified minutes (press Enter to start)
-- **1:30** or **3h23**: Set timer in hours and minutes (press Enter to start)
-- **R**: Restart current timer
-- **T**: Open/close task view
-- **?**: Toggle settings panel  
-- **>**: Mark current task complete and begin next task
-- **F**: Float the timer on top of other windows (Chrome extension)
-- **Escape**: Close any open panels
+<p>
+  <img src="appstore/screenshots/3-focus-music.png" width="49%" alt="Focus music settings">
+  <img src="appstore/screenshots/4-task-list.png" width="49%" alt="Task list">
+</p>
 
-## Settings
-- Audio notification on/off
-- Custom notification sound
-- Timer progress bar color
-- **Daily points threshold** for streak calculation
+## Keyboard shortcuts
 
-## Getting Started
-1. Press **T** to open the task list
-2. Add tasks in format: "duration - description" (e.g., "25 - Review code")
-3. Click "start" on a task to begin earning points
-4. Watch your points and streak grow in the gamification panel
-5. Adjust settings with **?** to customize your experience
+| Key | Action |
+| --- | --- |
+| `25`, `1:30`, `3h23` then **Return** | Start a timer |
+| **Space** or **P** | Pause or resume |
+| **R** | Restart |
+| **T** | Open or close the task list |
+| **>** | Finish the current task and start the next |
+| **M** | Turn focus music on or off |
+| **F** | Float the timer on top (Chrome) |
+| **?** | Settings |
+| **Escape** | Close any open panel |
 
-The gamification system encourages consistent use of the task list mode, helping build productive habits through points and streak tracking!
+## Privacy
 
-# demo
-http://www.yawmp.com/timer/
+Your timers, tasks and settings stay on your device. KeyTimer collects nothing. The only time it goes online is when you choose to play a YouTube link.
 
-## Building and Running
+## For developers
 
-This project supports both browser extension and desktop app builds from a single codebase.
-
-### Project Structure
+KeyTimer is one codebase that builds both the Chrome extension and the Mac app (Electron).
 
 ```
-keytimer/
-├── src/              # Shared source code (HTML, CSS, JS, assets)
-├── extension/        # Browser extension specific files
-├── desktop/          # Electron desktop app files
-└── scripts/          # Build scripts
+src/        Shared app code (HTML, CSS, JS, music, assets)
+extension/  Chrome extension manifest and service worker
+desktop/    Electron main process and Mac App Store entitlements
+docs/       YouTube player page served by GitHub Pages
+scripts/    Build helpers
 ```
 
-### Browser Extension
+Install dependencies:
 
-#### Development
+```bash
+npm ci
+```
 
-1. Package the extension:
+Run the Mac app from source:
+
+```bash
+npm start
+```
+
+Package the Chrome extension, then load `dist/extension` with **Load unpacked** at `chrome://extensions`:
+
 ```bash
 npm run package:extension
 ```
 
-2. Load in Chrome:
-   - Open `chrome://extensions/`
-   - Enable "Developer mode"
-   - Click "Load unpacked"
-   - Select the `dist/extension` directory
+Build the Mac App Store package (needs the Mac App Store signing certificates in Keychain and the provisioning profile at `build/embedded.provisionprofile`):
 
-#### Files Included
-- `manifest.json` - Extension manifest
-- `background.js` - Service worker for extension
-- All shared files from `src/`
-
-### Desktop Application (Electron)
-
-#### Prerequisites
-
-Install dependencies:
 ```bash
-npm install
+npm run build:desktop:mas
 ```
 
-#### Development
+Each upload to App Store Connect needs a higher `build.buildVersion` in `package.json`.
 
-Run the desktop app in development mode:
-```bash
-npm start
-# or
-npm run dev:desktop
-```
+## License
 
-#### Building for Production
-
-Build for your current platform:
-```bash
-npm run build:desktop
-```
-
-Build for specific platforms:
-```bash
-npm run build:desktop:mac      # macOS (DMG, ZIP)
-npm run build:desktop:win      # Windows (NSIS installer, ZIP)
-npm run build:desktop:linux    # Linux (AppImage, DEB)
-```
-
-Built applications will be in the `dist/` directory.
-
-### Shared Code
-
-The core application logic in `src/` is shared between both platforms:
-- `index.html` - Main UI
-- `main.js` - Timer logic and functionality
-- `styles.css` - Styling
-- `assets/` - Icons and images
-- `ding.mp3` - Default notification sound
-
-The only platform-specific code is:
-- **Extension**: `extension/background.js` (Chrome extension service worker)
-- **Desktop**: `desktop/main.js` (Electron main process)
+ISC. The focus music tracks are original to KeyTimer.
