@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -141,6 +141,9 @@ function createWindow() {
   mainWindow.setTitle('KeyTimer');
   mainWindow.on('page-title-updated', (e) => e.preventDefault());
 
+  // The music window goes away with the timer
+  mainWindow.on('closed', () => closeMusicWindow());
+
   // Load the index.html file
   mainWindow.loadFile(path.join(__dirname, '../src/index.html'));
 
@@ -221,6 +224,116 @@ ipcMain.handle('get-always-on-top', () => {
     return mainWindow.isAlwaysOnTop();
   }
   return getAlwaysOnTopSetting();
+});
+
+// Focus music from a YouTube link. YouTube won't play inside the timer's
+// file:// page, and its player must stay visible, so it gets its own small
+// window that loads our player page from GitHub Pages and plays and pauses
+// with the timer.
+const MUSIC_PAGE = 'https://cydeswype.github.io/visual-timer/youtube-player.html';
+let musicWindow = null;
+let musicVideo = '';
+let musicWanted = { playing: false, volume: 60 };
+
+function musicRun(cmd, value) {
+  if (!musicWindow || musicWindow.isDestroyed()) return;
+  const js = 'window.keytimerYtCommand && window.keytimerYtCommand(' +
+    JSON.stringify(String(cmd)) + ', ' + JSON.stringify(Number(value) || 0) + ')';
+  musicWindow.webContents.executeJavaScript(js).catch(() => {});
+}
+
+function openMusicWindow(videoId) {
+  const url = MUSIC_PAGE + '?v=' + encodeURIComponent(videoId);
+  if (musicWindow && !musicWindow.isDestroyed()) {
+    if (musicVideo !== videoId) {
+      musicVideo = videoId;
+      musicWindow.loadURL(url);
+    }
+    return;
+  }
+  musicVideo = videoId;
+
+  // Place it beside the timer, kept on screen
+  const width = 360;
+  const height = 260;
+  let x;
+  let y;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const b = mainWindow.getBounds();
+    const area = screen.getDisplayMatching(b).workArea;
+    x = b.x + b.width + 8;
+    if (x + width > area.x + area.width) x = b.x - width - 8;
+    x = Math.max(area.x, Math.min(x, area.x + area.width - width));
+    y = Math.max(area.y, Math.min(b.y, area.y + area.height - height));
+  }
+
+  musicWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    minWidth: 240,
+    minHeight: 200,
+    title: 'KeyTimer music',
+    show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required'
+    }
+  });
+  musicWindow.on('page-title-updated', (e) => e.preventDefault());
+  musicWindow.once('ready-to-show', () => musicWindow.showInactive());
+  // Links in the player (like "Watch on YouTube") open in the browser
+  musicWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https:\/\//.test(target)) shell.openExternal(target);
+    return { action: 'deny' };
+  });
+  musicWindow.webContents.on('will-navigate', (e, target) => {
+    if (!target.startsWith(MUSIC_PAGE)) {
+      e.preventDefault();
+      if (/^https:\/\//.test(target)) shell.openExternal(target);
+    }
+  });
+  // Once the page loads, bring it to where the timer is
+  musicWindow.webContents.on('did-finish-load', () => {
+    musicRun('volume', musicWanted.volume);
+    musicRun(musicWanted.playing ? 'play' : 'pause');
+  });
+  musicWindow.on('closed', () => {
+    musicWindow = null;
+    musicVideo = '';
+  });
+  musicWindow.loadURL(url);
+}
+
+function closeMusicWindow() {
+  if (musicWindow && !musicWindow.isDestroyed()) musicWindow.close();
+  musicWindow = null;
+  musicVideo = '';
+}
+
+ipcMain.handle('music-youtube', (event, cmd, arg) => {
+  if (cmd === 'start' && arg && /^[A-Za-z0-9_-]{11}$/.test(arg.id)) {
+    musicWanted = { playing: true, volume: Number(arg.volume) || 0 };
+    const reuse = musicWindow && !musicWindow.isDestroyed() && musicVideo === arg.id;
+    openMusicWindow(arg.id);
+    if (reuse) {
+      musicRun('volume', musicWanted.volume);
+      musicRun('play');
+    }
+  } else if (cmd === 'play' || cmd === 'pause') {
+    musicWanted.playing = cmd === 'play';
+    musicRun(cmd);
+  } else if (cmd === 'volume') {
+    musicWanted.volume = Number(arg) || 0;
+    musicRun('volume', musicWanted.volume);
+  } else if (cmd === 'close') {
+    musicWanted.playing = false;
+    closeMusicWindow();
+  }
+  return true;
 });
 
 // Save window state before app quits

@@ -1,0 +1,10 @@
+/* Focus music settings */
+#music_youtube_link {
+  width: 180px;
+}
+
+.music-note {
+  font-size: 12px;
+  color: #666;
+  margin: 2px 0 0;
+}
