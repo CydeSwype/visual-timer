@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KeyTimer</string>
+    <string name="channel_countdown">Countdown</string>
+    <string name="channel_countdown_about">Time left while a timer runs</string>
+    <string name="channel_time_up">Time\'s up</string>
+    <string name="channel_time_up_about">The alarm when a timer ends</string>
+    <string name="time_up">Time\'s up</string>
+    <string name="paused">Paused</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="restart">Restart</string>
+    <string name="stop">Stop</string>
+    <string name="plus_one">+1 min</string>
+    <string name="start">Start</string>
+    <string name="delete">Delete last digit</string>
+    <string name="notification_running">%1$s timer</string>
+    <string name="notification_ends_at">Ends at %1$s</string>
+    <string name="notification_paused">Paused with %1$s left</string>
+    <string name="notification_done">Your %1$s timer has ended</string>
+</resources>
