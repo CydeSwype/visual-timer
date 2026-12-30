@@ -32,9 +32,9 @@ body {
   --line: #e2ddd3;
   --track: #e7e2d8;
   --chip: #efebe4;
-  --warn: #b45309;
   --off: #cfc9be;
   --tint: 26%;
+  --tint-strong: 50%;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   color-scheme: light;
 }
@@ -47,9 +47,9 @@ body.theme-dark {
   --line: #34312d;
   --track: #2d2a27;
   --chip: #2a2825;
-  --warn: #f59e0b;
   --off: #4a4641;
   --tint: 34%;
+  --tint-strong: 58%;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
 }
@@ -124,25 +124,51 @@ body.progress-bar #timer {
   transition: background-color 0.4s;
 }
 
+/* Last minute and time's up: the fill glows in the chosen color instead of
+   changing color. The glow keeps going while the overtime counts up. */
 #timer.late #fill,
 #timer.done #fill {
-  background: #f0d9c2;
-  background: color-mix(in srgb, var(--warn) var(--tint), var(--bg));
+  animation: kt-fill-glow 2s ease-in-out infinite;
 }
 
 #timer.done #fill {
   width: 100% !important;
   display: block !important;
-  animation: kt-glow 2.4s ease-in-out infinite;
 }
 
-@keyframes kt-glow {
+@keyframes kt-fill-glow {
   0%,
   100% {
-    opacity: 1;
+    background: color-mix(in srgb, var(--accent) var(--tint), var(--bg));
   }
   50% {
-    opacity: 0.55;
+    background: color-mix(in srgb, var(--accent) var(--tint-strong), var(--bg));
+  }
+}
+
+/* A soft glow around the edges of the window, in the chosen color */
+#timer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 max(24px, 9vh) color-mix(in srgb, var(--accent) 75%, transparent);
+}
+
+#timer.late::after,
+#timer.done::after {
+  animation: kt-edge-glow 2s ease-in-out infinite;
+}
+
+@keyframes kt-edge-glow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
@@ -178,18 +204,52 @@ body.progress-bar #bar {
 
 #timer.late #bar-fill,
 #timer.done #bar-fill {
-  background: var(--warn);
+  animation: kt-bar-glow 2s ease-in-out infinite;
 }
 
 #timer.done #bar-fill {
   width: 100% !important;
-  animation: kt-glow 2.4s ease-in-out infinite;
 }
 
+@keyframes kt-bar-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 max(10px, 3vh) color-mix(in srgb, var(--accent) 70%, transparent);
+    filter: brightness(1.18);
+  }
+}
+
+/* The bar's glow would be clipped by its track, so let it show */
+#timer.late #bar,
+#timer.done #bar {
+  overflow: visible;
+}
+
+/* With Reduce Motion on, nothing pulses: the glow just stays on */
 @media (prefers-reduced-motion: reduce) {
+  #timer.late #fill,
   #timer.done #fill,
+  #timer.late::after,
+  #timer.done::after,
+  #timer.late #bar-fill,
   #timer.done #bar-fill {
     animation: none;
+  }
+  #timer.late #fill,
+  #timer.done #fill {
+    background: color-mix(in srgb, var(--accent) var(--tint-strong), var(--bg));
+  }
+  #timer.late::after,
+  #timer.done::after {
+    opacity: 0.7;
+  }
+  #timer.late #bar-fill,
+  #timer.done #bar-fill {
+    box-shadow: 0 0 max(10px, 3vh) color-mix(in srgb, var(--accent) 70%, transparent);
   }
   #fill,
   #bar-fill {
@@ -222,10 +282,6 @@ body.progress-bar #bar {
 
 #timer.paused #timer-value {
   color: var(--muted);
-}
-
-#timer.done #timer-value {
-  color: var(--warn);
 }
 
 /* When a task description is showing, give the number the top ~72% of the
@@ -300,7 +356,11 @@ body.progress-bar #bar {
 }
 
 #done-chip {
-  color: var(--warn);
+  color: var(--ink);
+}
+
+#done-chip::before {
+  background: var(--accent);
 }
 
 #timer.done #done-chip {
