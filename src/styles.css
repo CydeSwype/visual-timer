@@ -377,6 +377,51 @@ svg {
   right: 44px;
 }
 
+#float-button.icon-btn {
+  right: 78px;
+}
+
+#float-button.icon-btn.active {
+  opacity: 1;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
+}
+
+#float-error {
+  display: none;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  border-radius: 4px;
+  z-index: 20;
+}
+
+/* Shown in the original window while the timer floats on top */
+#float-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100vh;
+  padding: 6px;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: sans-serif;
+  font-size: 12px;
+  color: #333;
+}
+
+.float-placeholder-btn {
+  font-size: 12px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
 #gamification-panel {
   position: absolute;
   top: 10px;

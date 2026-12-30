@@ -29,7 +29,7 @@ extensionFiles.forEach(file => {
 });
 
 // Copy shared source files
-const sharedFiles = ['index.html', 'main.js', 'styles.css', 'ding.mp3'];
+const sharedFiles = ['index.html', 'main.js', 'float.js', 'styles.css', 'ding.mp3'];
 sharedFiles.forEach(file => {
   const src = path.join(srcDir, file);
   const dest = path.join(distDir, file);
