@@ -14,6 +14,10 @@
             <input type="checkbox" class="checkbox config_el" name="ding" id="config_ding" checked="true"/>
         </div>
         <div class="settings-row">
+            <label for="config_repeat_alarm">Repeat ding every 5 seconds for a minute:</label>
+            <input type="checkbox" class="checkbox config_el" name="repeat_alarm" id="config_repeat_alarm"/>
+        </div>
+        <div class="settings-row">
             <label for="config_custom_audio">Custom ding sound:</label>
             <input type="file" class="config_el" name="custom_audio" accept=".mp3,.wav" id="config_custom_audio" style="width:180px"/>
         </div>
@@ -66,7 +70,7 @@
                 </div>
                 <div class="shortcut-item">
                     <span class="shortcut-key">1-999</span>
-                    <span class="shortcut-desc">Set timer for [1-999] mins (Enter to start)</span>
+                    <span class="shortcut-desc">Set timer for [1-999] mins (Enter to start). Use : or h for hours, e.g. 1:30 or 3h23</span>
                 </div>
                 <div class="shortcut-item">
                     <span class="shortcut-key">R</span>
