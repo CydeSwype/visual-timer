@@ -359,6 +359,7 @@ function timer_complete() {
   is_task_timer_running = false;
 
   play_alarm_sound();
+  onboarding_on_timer_complete();
 
   timer_complete_interval = timer_set_interval(function () {
     // Increment overtime counter
@@ -541,6 +542,7 @@ function show_input_minutes() {
 }
 
 function open_config() {
+  hide_hint();
   // store the window size and location so we can restore it after the user is done with the config view
   save_current_window_size();
 
@@ -578,6 +580,7 @@ function save_current_window_size() {
 }
 
 function open_task() {
+  hide_hint();
   // store the window size and location so we can restore it after the user is done with the config view
   save_current_window_size();
 
@@ -672,6 +675,7 @@ function catch_keypress(e) {
 
   // start new timer
   if (e.key == "Enter" || e.key == "Return") {
+    onboarding_on_timer_set();
     set_timer(parse_timer_input(input_minutes));
     reset_and_restart_timer();
     ui_doc().querySelector("#input-minutes").style.display = "none";
@@ -944,6 +948,11 @@ function restore_config() {
       }
       update_gamification_panel();
 
+      // restore mode (focus or classroom)
+      if (config["mode"] && ui_doc().getElementById("config_mode")) {
+        ui_doc().getElementById("config_mode").value = config["mode"];
+      }
+
       // restore repeat_alarm (default off)
       repeat_alarm = config["repeat_alarm"] === true;
       if (ui_doc().getElementById("config_repeat_alarm")) {
@@ -1182,6 +1191,7 @@ function process_add_task_form() {
       var new_task_estimate = temp[0].trim();
     }
     add_task(new_task_name, new_task_estimate);
+    onboarding_on_task_added();
   }
 
   // make sure the newly added buttons have functioning start and remove buttons
@@ -1349,6 +1359,13 @@ function hookup_task_buttons() {
 }
 
 function init() {
+  var mode_select = ui_doc().querySelector("#config_mode");
+  if (mode_select) {
+    mode_select.addEventListener("change", function () {
+      apply_mode_preset(mode_select.value);
+    });
+  }
+
   // attach methods to page objects (since we're not allowed to do inline method calls from the HTML file)
   ui_doc()
     .querySelector("#close_task_list_button")
@@ -1487,6 +1504,116 @@ var task_is_showing = 0;
 var play_audio_on_complete = 1;
 var custom_audio_file = null;
 
+
+// --- First-run walkthrough and modes ---
+// A few one-time hints teach the main features by doing: start a timer,
+// then the task list, then the > key. Progress is kept in localStorage.
+var ONBOARDING_KEY = "onboarding";
+var hint_timeout = null;
+
+function onboarding_state() {
+  try {
+    return JSON.parse(localStorage.getItem(ONBOARDING_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function onboarding_mark(step) {
+  var state = onboarding_state();
+  state[step] = true;
+  localStorage.setItem(ONBOARDING_KEY, JSON.stringify(state));
+}
+
+function show_hint(text, ms) {
+  var hint = ui_doc().getElementById("hint");
+  if (!hint) return;
+  hint.textContent = text;
+  hint.style.display = "flex";
+  clearTimeout(hint_timeout);
+  if (ms) {
+    hint_timeout = setTimeout(hide_hint, ms);
+  }
+}
+
+function hide_hint() {
+  var hint = ui_doc().getElementById("hint");
+  if (hint) hint.style.display = "none";
+  clearTimeout(hint_timeout);
+}
+
+// Returns true when this is a brand-new user who hasn't started a timer yet.
+function onboarding_start() {
+  var state = onboarding_state();
+  var is_new_user = !localStorage.getItem("config") && !state.timer_set;
+  var has_tasks = false;
+  try {
+    has_tasks = (JSON.parse(localStorage.getItem("tasks")) || []).length > 0;
+  } catch (e) {}
+
+  // People who already use the task list don't need its tips
+  if (has_tasks) {
+    onboarding_mark("tasks_tip");
+    onboarding_mark("next_tip");
+  }
+
+  if (is_new_user) {
+    show_hint("Type minutes, like 25, then Enter. Teacher? Press ? for Classroom mode.");
+    return true;
+  }
+  onboarding_mark("timer_set");
+  return false;
+}
+
+function onboarding_on_timer_set() {
+  if (!onboarding_state().timer_set) {
+    onboarding_mark("timer_set");
+    hide_hint();
+  }
+}
+
+function onboarding_on_timer_complete() {
+  if (!onboarding_state().tasks_tip) {
+    onboarding_mark("tasks_tip");
+    show_hint("Tip: press T to plan tasks, like \"25 - Write report\".", 15000);
+  }
+}
+
+function onboarding_on_task_added() {
+  if (!onboarding_state().next_tip) {
+    onboarding_mark("next_tip");
+    var toast = ui_doc().getElementById("toast");
+    if (!toast) return;
+    var original = toast.textContent;
+    toast.textContent = "Tip: click start on a task. Press > when you finish to start the next one.";
+    toast.style.display = "block";
+    toast.style.opacity = "1";
+    setTimeout(function () {
+      toast.style.opacity = "0";
+      setTimeout(function () {
+        toast.style.display = "none";
+        toast.textContent = original;
+      }, 1000);
+    }, 6000);
+  }
+}
+
+// Modes are presets: picking one sets a few settings, which the user can
+// still change one by one afterwards.
+var MODE_PRESETS = {
+  focus: { show_scoring: true, repeat_alarm: false, show_hover_controls: false },
+  classroom: { show_scoring: false, repeat_alarm: true, show_hover_controls: true },
+};
+
+function apply_mode_preset(mode) {
+  var preset = MODE_PRESETS[mode];
+  if (!preset) return;
+  Object.keys(preset).forEach(function (name) {
+    var el = ui_doc().getElementById("config_" + name);
+    if (el) el.checked = preset[name];
+  });
+}
+
 // designed to be initiated after page loads in index.html
 window.onload = function () {
   document.onkeypress = function (e) {
@@ -1508,7 +1635,10 @@ window.onload = function () {
   restore_tasks();
   restore_gamification_data();
   init();
-  start_timer();
+  // A brand-new user sees a hint instead of a timer that is already counting down
+  if (!onboarding_start()) {
+    start_timer();
+  }
   hookup_task_input();
   update_hover_controls(); // Initialize hover controls visibility
 
