@@ -1,19 +1,20 @@
 {
-    "name": "Visual Timer",
-    "version": "1.5.0",
-    "description": "A visual timer to help you focus on your current task.",
-    "permissions": [],
-    "background": {
-      "service_worker": "background.js",
-      "type": "module"
-    },
-    "action": {},
-    "content_scripts": [
-    ],
-    "icons": {
-      "16": "assets/icon-16.png",
-      "32": "assets/icon-32.png",
-      "128": "assets/icon-128.png"
-    },
-    "manifest_version": 3
-  }
+  "name": "Visual Timer",
+  "version": "1.5.0",
+  "description": "A visual timer to help you focus on your current task.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {},
+  "content_scripts": [],
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "128": "assets/icon-128.png"
+  },
+  "manifest_version": 3
+}
