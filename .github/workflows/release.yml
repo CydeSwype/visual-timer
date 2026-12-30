@@ -1,9 +1,9 @@
 name: Build and Release
 
 on:
+  # Builds run only for release tags or by hand, not on every push to master,
+  # to keep GitHub Actions costs down.
   push:
-    branches:
-      - master
     tags:
       - 'v*'
   workflow_dispatch:
