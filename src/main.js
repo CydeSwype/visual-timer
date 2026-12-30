@@ -219,12 +219,15 @@ function update_gamification_panel() {
   }
   if (!show_scoring) return;
   if (points_display) {
-    let text = `Today: ${points_today} pts`;
-    if (is_task_timer_running && !timer_paused && timer_is_complete === 0) text += ' ⚡';
-    points_display.innerText = text;
+    points_display.textContent = `Today ${points_today} pts`;
+    // A small dot shows while a task timer is earning points
+    points_display.classList.toggle(
+      'earning',
+      is_task_timer_running && !timer_paused && timer_is_complete === 0,
+    );
   }
   if (streak_display) {
-    streak_display.innerText = `🔥 ${calculate_streak()} day streak`;
+    streak_display.textContent = `${calculate_streak()}-day streak`;
   }
 }
 
@@ -321,13 +324,29 @@ function toggle_colors(target, prop, color1, color2) {
   }
 }
 
+// Share of the time left below which the fill and bar turn amber
+var LATE_FRACTION = 0.2;
+
 function update_fill() {
   var percent = 1 - current_timer / start_timer_seconds;
+  // Full-window fill grows from the left as time passes
   ui_doc().querySelector("#fill").style["width"] = percent * 100 + "%";
   if (percent == 1) {
     ui_doc().querySelector("#fill").style["display"] = "none";
   } else {
     ui_doc().querySelector("#fill").style["display"] = "block";
+  }
+  // Bar mode: the bar shows the time left, so it drains
+  var remaining = Math.max(0, Math.min(1, current_timer / start_timer_seconds));
+  var bar_fill = ui_doc().getElementById("bar-fill");
+  if (bar_fill) bar_fill.style.width = remaining * 100 + "%";
+  var timer_el = ui_doc().getElementById("timer");
+  if (timer_el) {
+    timer_el.classList.toggle(
+      "late",
+      timer_is_complete !== 1 && remaining > 0 && remaining < LATE_FRACTION,
+    );
+    timer_el.classList.toggle("done", timer_is_complete === 1);
   }
 }
 
@@ -361,6 +380,9 @@ function timer_complete() {
   play_alarm_sound();
   onboarding_on_timer_complete();
 
+  // Time's up: the window turns amber and gently glows (see styles.css)
+  ui_doc().getElementById("timer").classList.add("done");
+
   timer_complete_interval = timer_set_interval(function () {
     // Increment overtime counter
     overtime_seconds++;
@@ -377,25 +399,6 @@ function timer_complete() {
     // Update timer display with negative time
     update_timer(-overtime_seconds);
 
-    // Continue flashing behavior
-    toggle_colors(
-      "#timer",
-      "background",
-      alt_background_color,
-      default_foreground_color,
-    );
-    toggle_colors(
-      "#timer-value",
-      "color",
-      default_background_color,
-      alt_foreground_color,
-    );
-    toggle_colors(
-      "#timer-description",
-      "color",
-      alt_foreground_color,
-      alt_foreground_color,
-    );
     if (timer_complete_count % 2 == 0) {
       document.title = "-----";
     } else {
@@ -497,15 +500,12 @@ function reset_timer() {
   timer_clear_interval(interval);
   interval = null;
 
-  ui_doc().querySelector("#timer").style["background"] =
-    default_background_color;
-  ui_doc().querySelector("#timer-value").style["color"] =
-    default_foreground_color;
+  ui_doc().getElementById("timer").classList.remove("done", "late");
 
   current_timer = start_timer_seconds;
   overtime_seconds = 0;
-  update_timer(current_timer);
   timer_is_complete = 0;
+  update_timer(current_timer);
 }
 
 // Typed timer input can be minutes ("25"), hours and minutes with a colon
@@ -803,16 +803,21 @@ function update_float_button() {
     : "Float on top of other windows (F)";
 }
 
+var ICON_PLAY =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+var ICON_PAUSE =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>';
+
 function update_control_buttons() {
   const playPauseBtn = ui_doc().getElementById("play-pause-btn");
   if (playPauseBtn) {
-    if (timer_paused) {
-      playPauseBtn.innerHTML = "▶️";
-      playPauseBtn.title = "Resume (Space)";
-    } else {
-      playPauseBtn.innerHTML = "⏸️";
-      playPauseBtn.title = "Pause (Space)";
+    var want = timer_paused ? "play" : "pause";
+    if (playPauseBtn.getAttribute("data-icon") !== want) {
+      playPauseBtn.innerHTML = timer_paused ? ICON_PLAY : ICON_PAUSE;
+      playPauseBtn.setAttribute("data-icon", want);
     }
+    playPauseBtn.title = timer_paused ? "Resume (Space)" : "Pause (Space)";
+    playPauseBtn.setAttribute("aria-label", timer_paused ? "Resume" : "Pause");
   }
 }
 
@@ -884,6 +889,7 @@ function handle_custom_audio(file_input) {
     var reader = new FileReader();
     reader.onload = function (e) {
       custom_audio_file = e.target.result;
+      save_config();
     };
     reader.readAsDataURL(file);
   } else {
@@ -891,13 +897,89 @@ function handle_custom_audio(file_input) {
   }
 }
 
+// The timer color used to be the fill color itself; it is now the accent
+// that the fill, bar and switches are tinted from.
+var DEFAULT_ACCENT = "#2f7d6d";
+var OLD_DEFAULT_BGCOLOR = "#cc6633";
+
 function change_bgcolor(color_input) {
+  // Accepts a color string or the color input element
+  if (color_input && typeof color_input === "object") color_input = color_input.value;
   if (
+    typeof color_input === "string" &&
     color_input.length > 0 &&
     color_input.length <= 7 &&
     color_input.substring(0, 1) == "#"
   ) {
-    ui_doc().getElementById("fill").style.background = color_input;
+    [document.body, ui_doc().body].forEach(function (b) {
+      if (b) b.style.setProperty("--accent", color_input);
+    });
+    update_swatches(color_input);
+  }
+}
+
+function update_swatches(color) {
+  color = String(color || "").toLowerCase();
+  var matched = false;
+  ui_doc().querySelectorAll(".swatch").forEach(function (sw) {
+    var on = sw.getAttribute("data-color") === color;
+    if (on) matched = true;
+    sw.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  var picker = ui_doc().getElementById("config_bgcolor");
+  if (picker) picker.classList.toggle("selected", !matched);
+}
+
+// Light, dark or follow the system; fill the window or show a bar
+var dark_media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function apply_appearance() {
+  var theme_el = ui_doc().getElementById("config_theme");
+  var progress_el = ui_doc().getElementById("config_progress_style");
+  var theme = (theme_el && theme_el.value) || "auto";
+  var progress = (progress_el && progress_el.value) || "fill";
+  var dark = theme === "dark" || (theme === "auto" && dark_media && dark_media.matches);
+  [document.body, ui_doc().body].forEach(function (b) {
+    if (!b) return;
+    b.classList.toggle("theme-dark", !!dark);
+    b.classList.toggle("progress-bar", progress === "bar");
+  });
+  // Keep segmented controls in step with their hidden inputs
+  ui_doc().querySelectorAll(".segmented").forEach(function (group) {
+    var target = ui_doc().getElementById(group.getAttribute("data-target"));
+    if (!target) return;
+    group.querySelectorAll("button").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-value") === target.value ? "true" : "false");
+    });
+  });
+}
+
+function hookup_appearance_controls() {
+  ui_doc().querySelectorAll(".segmented").forEach(function (group) {
+    var target = ui_doc().getElementById(group.getAttribute("data-target"));
+    if (!target) return;
+    group.querySelectorAll("button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        target.value = btn.getAttribute("data-value");
+        apply_appearance();
+        save_config();
+      });
+    });
+  });
+  ui_doc().querySelectorAll(".swatch").forEach(function (sw) {
+    sw.addEventListener("click", function () {
+      var picker = ui_doc().getElementById("config_bgcolor");
+      picker.value = sw.getAttribute("data-color");
+      change_bgcolor(picker.value);
+      save_config();
+    });
+  });
+  if (dark_media) {
+    var on_change = function () {
+      apply_appearance();
+    };
+    if (dark_media.addEventListener) dark_media.addEventListener("change", on_change);
+    else if (dark_media.addListener) dark_media.addListener(on_change);
   }
 }
 
@@ -913,7 +995,17 @@ function restore_config() {
     ) {
       // set the HTML values and then hit each of the methods to read
       ui_doc().getElementById("config_ding").checked = config["ding"];
+      // People who never changed the old orange default get the new default
+      if (!config["bgcolor"] || String(config["bgcolor"]).toLowerCase() === OLD_DEFAULT_BGCOLOR) {
+        config["bgcolor"] = DEFAULT_ACCENT;
+      }
       ui_doc().getElementById("config_bgcolor").value = config["bgcolor"];
+      if (config["theme"] && ui_doc().getElementById("config_theme")) {
+        ui_doc().getElementById("config_theme").value = config["theme"];
+      }
+      if (config["progress_style"] && ui_doc().getElementById("config_progress_style")) {
+        ui_doc().getElementById("config_progress_style").value = config["progress_style"];
+      }
       toggle_audio(ui_doc().getElementById("config_ding"));
 
       // restore custom audio file if available
@@ -1001,6 +1093,8 @@ function restore_config() {
       }
     }
   } else {
+    change_bgcolor(DEFAULT_ACCENT);
+
     // Default: show scoring OFF (opt-in)
     show_scoring = false;
     if (ui_doc().getElementById("config_show_scoring")) {
@@ -1067,8 +1161,9 @@ function save_config() {
   // store the combined data
   localStorage.setItem("config", JSON.stringify(config_data));
 
-  // immediately set the new backgroud color
+  // immediately set the new color, theme and progress style
   change_bgcolor(config_data["bgcolor"]);
+  apply_appearance();
 
   // immediately update scoring panel visibility
   update_gamification_panel();
@@ -1094,14 +1189,14 @@ function populate_task_summary(task_data) {
   var task_summary = ui_doc().querySelector("#task-summary .sum");
   var total_hours = Math.floor(total_time / 60);
   var remainger_minutes = total_time % 60;
-  task_summary.innerHTML =
-    "Summary: " +
-    total_hours +
-    " hours & " +
-    remainger_minutes +
-    " minutes (" +
-    total_time +
-    " total minutes)";
+  var count = task_data ? task_data.length : 0;
+  var parts = [];
+  if (total_hours > 0) parts.push(total_hours + " h");
+  if (remainger_minutes > 0 || total_hours === 0) parts.push(remainger_minutes + " min");
+  task_summary.textContent =
+    count === 0
+      ? "No tasks yet"
+      : count + (count === 1 ? " task · " : " tasks · ") + parts.join(" ") + " · press > to start the next one";
 }
 
 function restore_tasks() {
@@ -1125,8 +1220,11 @@ function add_task(new_task_name, new_task_estimate, save = true) {
   task_id = ui_doc().querySelectorAll("#tasks .task .start").length;
   new_task.classList.remove("template");
   // Task names are shown as plain text, never parsed as HTML
-  new_task.querySelector(".name").textContent =
-    new_task_estimate + " - " + new_task_name;
+  new_task.querySelector(".name").textContent = new_task_name;
+  new_task.querySelector(".name").title = new_task_name;
+  new_task.querySelector(".mins").textContent = new_task_estimate + " min";
+  new_task.querySelector(".start").setAttribute("aria-label", "Start " + new_task_name);
+  new_task.querySelector(".remove").setAttribute("aria-label", "Remove " + new_task_name);
   new_task.querySelector(".start").setAttribute("minutes", new_task_estimate);
   new_task.querySelector(".start").setAttribute("description", new_task_name);
   new_task.setAttribute("task-id", task_id);
@@ -1382,8 +1480,19 @@ function init() {
     handle_custom_audio(this);
   });
 
-  ui_doc().querySelector("#config_bgcolor").addEventListener("change", function () {
+  ui_doc().querySelector("#config_bgcolor").addEventListener("input", function () {
     change_bgcolor(this);
+  });
+
+  hookup_appearance_controls();
+
+  // Settings save as they change; there is no Save button any more
+  ui_doc().querySelectorAll("#config .config_el").forEach(function (el) {
+    if (el.type === "file" || el.type === "hidden") return;
+    el.addEventListener("change", function () {
+      // let the specific handlers above run first
+      setTimeout(save_config, 0);
+    });
   });
 
   // Add validation for daily points threshold input
@@ -1632,6 +1741,7 @@ window.onload = function () {
   }
 
   restore_config();
+  apply_appearance();
   restore_tasks();
   restore_gamification_data();
   init();
