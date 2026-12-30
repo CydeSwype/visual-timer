@@ -87,14 +87,20 @@
                 <div class="settings-row">
                     <label for="music_source">Music</label>
                     <select id="music_source">
-                        <option value="builtin">KeyTimer tracks, shuffled</option>
+                        <option value="builtin">KeyTimer tracks</option>
                         <option value="youtube">A YouTube video I choose</option>
                     </select>
+                </div>
+                <div class="settings-row vertical" id="music-tracks-row">
+                    <span class="row-label" id="music_tracks_label">Track</span>
+                    <div class="music-tracks" id="music_tracks" role="radiogroup" aria-labelledby="music_tracks_label"></div>
+                    <p class="music-note">Pick one track to hear it every time, as a cue to focus, or shuffle them all.</p>
                 </div>
                 <div class="settings-row vertical" id="music-youtube-row" style="display: none;">
                     <label for="music_youtube_link">YouTube link</label>
                     <input type="text" id="music_youtube_link" placeholder="https://www.youtube.com/watch?v=..."/>
                     <p class="music-note">Opens on YouTube in its own tab (a small window in the Mac app) and plays and pauses with your timer. Ads may play unless you have YouTube Premium.</p>
+                    <button type="button" class="music-allow" id="music_youtube_allow" style="display: none;">Allow YouTube access</button>
                     <p class="music-note" id="music_youtube_status"></p>
                 </div>
                 <div class="settings-row">

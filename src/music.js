@@ -4,11 +4,12 @@
 // when it's paused, and stops when the timer finishes or is reset.
 //
 // Two sources:
-// - KeyTimer tracks: six loops bundled with the app (src/music), shuffled,
-//   each looping a few times before crossfading into the next. Works offline.
-// - A YouTube video the user pastes. YouTube's API rules don't allow
-//   audio-only or background playback, so the video plays in a small visible
-//   player (at least 200x200). Ads may play for people without YouTube Premium.
+// - KeyTimer tracks: nine loops bundled with the app (src/music). Pick one to
+//   loop it every time (a cue to focus), or shuffle them, each looping a few
+//   times before crossfading into the next. Works offline.
+// - A YouTube video the user pastes. It plays on its own (a youtube.com tab
+//   in Chrome, a small window in the Mac app), in step with the timer. Ads
+//   may play for people without YouTube Premium.
 //
 // This file only watches main.js's timer state (interval, timer_paused,
 // timer_is_complete), so main.js doesn't need to call into it.
@@ -28,6 +29,20 @@
     "music/Rain_on_the_Strings.m4a": 3897264 / 48000,
   };
   var TRACKS = Object.keys(LOOP_SECONDS);
+  // Names shown in settings, in the order they're listed
+  var TRACK_NAMES = [
+    ["music/Steady_Pulse.m4a", "Steady Pulse"],
+    ["music/Steady_Pulse_1.m4a", "Steady Pulse 2"],
+    ["music/Deep_Work_Groove.m4a", "Deep Work Groove"],
+    ["music/Deep_Work_Groove_1.m4a", "Deep Work Groove 2"],
+    ["music/Steady_Pulse_x_Deep_Work_Groove_Mashup.m4a", "Pulse and Groove Mashup"],
+    ["music/Steady_Warmth.m4a", "Steady Warmth"],
+    ["music/Warm_Tape_Saturation.m4a", "Warm Tape Saturation"],
+    ["music/Steady_Hope.m4a", "Steady Hope"],
+    ["music/Rain_on_the_Strings.m4a", "Rain on the Strings"],
+  ];
+  var SHUFFLE = "shuffle";
+  var PREVIEW_SECONDS = 15;
   var STORAGE_KEY = "focus_music";
   var MIN_TRACK_SECONDS = 150; // play each track at least this long before moving on
   var CROSSFADE_SECONDS = 4;
@@ -45,6 +60,8 @@
       source: s.source === "youtube" ? "youtube" : "builtin",
       youtube_id: typeof s.youtube_id === "string" ? s.youtube_id : "",
       volume: typeof s.volume === "number" ? s.volume : 60,
+      // "shuffle", or one track to loop every time
+      track: TRACKS.indexOf(s.track) >= 0 ? s.track : SHUFFLE,
     };
   }
 
@@ -87,7 +104,12 @@
     return a;
   }
 
+  function looping_one() {
+    return settings.track !== SHUFFLE;
+  }
+
   function next_track() {
+    if (looping_one()) return settings.track;
     if (!order.length) order = shuffle(TRACKS);
     var t = order.shift();
     if (current && t === current.track && TRACKS.length > 1) {
@@ -215,6 +237,7 @@
 
   function builtin_play() {
     if (builtin_state === "playing") return;
+    stop_preview();
     if (!use_elements && !ensure_context()) use_elements = true;
     if (builtin_state === "paused" && current) {
       builtin_state = "playing";
@@ -277,6 +300,7 @@
   // at a loop boundary, with a crossfade.
   function builtin_tick() {
     if (builtin_state !== "playing" || !current || !current.duration) return;
+    if (looping_one()) return; // one chosen track just keeps looping
     var loops = Math.max(2, Math.ceil(MIN_TRACK_SECONDS / current.duration));
     var switch_at = current.startedAt + loops * current.duration - CROSSFADE_SECONDS;
     if (now_seconds() < switch_at || current.switching) return;
@@ -289,12 +313,63 @@
     });
   }
 
+  // The person picked another track (or shuffle) while music is playing:
+  // crossfade to it now
+  function switch_now() {
+    if (builtin_state !== "playing" || !current) return;
+    if (looping_one() && current.track === settings.track) return;
+    if (!looping_one()) order = [];
+    var old = current;
+    old.switching = true;
+    start_track(next_track(), CROSSFADE_SECONDS).then(function (item) {
+      if (!item) return;
+      fade_out_item(old, CROSSFADE_SECONDS);
+      current = item;
+    });
+  }
+
+  // ---- Track preview ------------------------------------------------------
+  // Plays the first few seconds of a track from settings, so people can pick
+  // one without starting the timer. Music that's already playing dips while
+  // the preview plays.
+  var preview = null; // { el, track, timer }
+
+  function stop_preview() {
+    if (!preview) return;
+    var p = preview;
+    preview = null;
+    clearTimeout(p.timer);
+    ramp_element(p.el, 0, 0.4, function () {
+      p.el.pause();
+    });
+    if (master && ctx && builtin_state === "playing") {
+      master.gain.setTargetAtTime(settings.volume / 100, ctx.currentTime, 0.2);
+    }
+    if (current && current.el && builtin_state === "playing") ramp_element(current.el, settings.volume / 100, 0.5);
+    render_tracks();
+  }
+
+  function play_preview(track) {
+    var same = preview && preview.track === track;
+    stop_preview();
+    if (same) return;
+    if (master && ctx && builtin_state === "playing") master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);
+    if (current && current.el && builtin_state === "playing") ramp_element(current.el, 0, 0.4);
+    var el = new Audio(track);
+    el.volume = 0;
+    el.play().catch(function () {});
+    ramp_element(el, settings.volume / 100, 0.5);
+    preview = { el: el, track: track, timer: setTimeout(stop_preview, PREVIEW_SECONDS * 1000) };
+    render_tracks();
+  }
+
   function set_volume(v) {
     settings.volume = v;
-    if (master && ctx && builtin_state === "playing") {
+    if (master && ctx && builtin_state === "playing" && !preview) {
       master.gain.setTargetAtTime(v / 100, ctx.currentTime, 0.05);
     }
     if (current && current.el && builtin_state === "playing") current.el.volume = v / 100;
+    if (preview) preview.el.volume = v / 100;
     yt_command("volume", v);
   }
 
@@ -374,17 +449,74 @@
     return "https://www.youtube.com/watch?v=" + encodeURIComponent(settings.youtube_id);
   }
 
-  // Must run from a click or change, because Chrome only shows the prompt then
+  // Whether KeyTimer may reach youtube.com: null until known, then true/false
+  var yt_access = null;
+  var yt_asked = false; // asked on a click this session, so don't keep asking
+  var yt_requesting = false; // Chrome's prompt is showing
+
+  function refresh_youtube_access() {
+    if (!has_tabs() || !chrome.permissions) return;
+    chrome.permissions.contains(YT_ORIGINS, function (has) {
+      yt_access = !!has;
+      show_allow_button();
+    });
+  }
+
+  function show_allow_button() {
+    var b = doc().getElementById("music_youtube_allow");
+    if (b) b.style.display = has_tabs() && yt_access === false ? "" : "none";
+  }
+
+  if (has_tabs() && chrome.permissions && chrome.permissions.onAdded) {
+    chrome.permissions.onAdded.addListener(refresh_youtube_access);
+    chrome.permissions.onRemoved.addListener(refresh_youtube_access);
+  }
+
+  // Chrome only shows the permission prompt when the request is made right
+  // inside a click or key press, so this must be called directly from one
+  // (no waiting on other calls first). If access is already granted, Chrome
+  // answers yes without a prompt.
   function ask_youtube_access(done) {
     if (!has_tabs() || !chrome.permissions) return done && done(true);
-    chrome.permissions.contains(YT_ORIGINS, function (has) {
-      if (has) return done && done(true);
+    yt_asked = true;
+    yt_requesting = true;
+    try {
       chrome.permissions.request(YT_ORIGINS, function (granted) {
         void chrome.runtime.lastError;
-        if (!granted) yt_status("KeyTimer needs access to youtube.com to play and pause the video with your timer.");
+        yt_requesting = false;
+        yt_access = !!granted;
+        // The timer may have started while the prompt was up
+        if (granted && yt_state === "playing") chrome_open();
+        show_allow_button();
+        if (granted) yt_status("");
+        else yt_status("KeyTimer needs access to youtube.com to play and pause the video with your timer.");
         if (done) done(!!granted);
       });
-    });
+    } catch (e) {
+      yt_requesting = false;
+      if (done) done(false);
+    }
+  }
+
+  function youtube_wanted() {
+    return settings.enabled && settings.source === "youtube" && !!settings.youtube_id;
+  }
+
+  // Shows a short message on the timer screen, using the timer's toast
+  function timer_note(text) {
+    var toast = doc().getElementById("toast");
+    if (!toast) return;
+    var original = toast.textContent;
+    toast.textContent = text;
+    toast.style.display = "block";
+    toast.style.opacity = "1";
+    setTimeout(function () {
+      toast.style.opacity = "0";
+      setTimeout(function () {
+        toast.style.display = "none";
+        toast.textContent = original;
+      }, 1000);
+    }, 5000);
   }
 
   // Runs inside the YouTube tab. Waits for the video, then plays, pauses or
@@ -448,13 +580,20 @@
 
   function chrome_open() {
     chrome.permissions.contains(YT_ORIGINS, function (has) {
+      yt_access = !!has;
+      show_allow_button();
       if (!has) {
-        yt_status("Turn the YouTube option off and on again to give KeyTimer access to youtube.com.");
+        if (yt_requesting) return; // the prompt is up; opening follows a yes
+        yt_status("KeyTimer needs access to youtube.com. Press Allow YouTube access.");
+        timer_note("YouTube music needs your OK first: open Settings, Focus music, Allow YouTube access.");
         return;
       }
       var create = function () {
         chrome.tabs.create({ url: watch_url(), active: true }, function (tab) {
-          if (!tab) return;
+          if (chrome.runtime.lastError || !tab) {
+            timer_note("Chrome couldn't open the YouTube tab.");
+            return;
+          }
           set_yt_tab({ id: tab.id, video: settings.youtube_id });
           chrome_send("volume", settings.volume);
           chrome_send(yt_state === "playing" ? "play" : "pause");
@@ -523,7 +662,15 @@
   }
 
   // ---- Main loop ------------------------------------------------------------
+  function settings_showing() {
+    return typeof config_is_showing === "undefined" || !!config_is_showing;
+  }
+
   function sync() {
+    listen_for_input(doc());
+    // A preview belongs to Settings: leaving Settings ends it, and the timer's
+    // own music (the picked track) carries on and follows play and pause
+    if (preview && !settings_showing()) stop_preview();
     var state = settings.enabled ? timer_state() : "stopped";
     var builtin = settings.source === "builtin";
     var youtube = settings.source === "youtube" && !!settings.youtube_id;
@@ -542,11 +689,65 @@
   // Browsers only let audio start after the person clicks or types on the
   // page, so retry on the first interaction.
   function unlock() {
+    // Someone who picked YouTube before KeyTimer asked for youtube.com access
+    // (or on another device) gets asked on their next click, such as Start
+    if (yt_access === false && !yt_asked && youtube_wanted()) ask_youtube_access();
     if (ctx && ctx.state === "suspended" && builtin_state === "playing") ctx.resume();
     if (current && current.el && builtin_state === "playing") current.el.play().catch(function () {});
   }
 
   // ---- Settings UI ------------------------------------------------------------
+  // The track list: "Shuffle all" plus each track, one picked at a time, each
+  // with a button to hear a short preview.
+  function render_tracks() {
+    var d = doc();
+    var list = d.getElementById("music_tracks");
+    if (!list) return;
+    var items = [[SHUFFLE, "Shuffle all"]].concat(TRACK_NAMES);
+    if (!list.children.length) {
+      items.forEach(function (it) {
+        var row = d.createElement("div");
+        row.className = "music-track";
+        var pick = d.createElement("button");
+        pick.type = "button";
+        pick.className = "music-track-pick";
+        pick.setAttribute("role", "radio");
+        pick.setAttribute("data-track", it[0]);
+        pick.textContent = it[1];
+        pick.addEventListener("click", function () {
+          settings.track = it[0];
+          save_settings();
+          render_tracks();
+          switch_now();
+        });
+        row.appendChild(pick);
+        if (it[0] !== SHUFFLE) {
+          var hear = d.createElement("button");
+          hear.type = "button";
+          hear.className = "music-track-preview";
+          hear.setAttribute("data-track", it[0]);
+          hear.addEventListener("click", function () {
+            play_preview(it[0]);
+          });
+          row.appendChild(hear);
+        }
+        list.appendChild(row);
+      });
+    }
+    Array.prototype.forEach.call(list.querySelectorAll(".music-track-pick"), function (b) {
+      var on = b.getAttribute("data-track") === settings.track;
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    Array.prototype.forEach.call(list.querySelectorAll(".music-track-preview"), function (b) {
+      var t = b.getAttribute("data-track");
+      var playing = !!preview && preview.track === t;
+      var name = (TRACK_NAMES.filter(function (n) { return n[0] === t; })[0] || [t, t])[1];
+      b.textContent = playing ? "\u25A0" : "\u25B6";
+      b.setAttribute("aria-label", (playing ? "Stop preview of " : "Preview ") + name);
+      b.title = playing ? "Stop preview" : "Preview";
+    });
+  }
+
   function hookup_settings() {
     var d = doc();
     var enabled = d.getElementById("music_enabled");
@@ -555,6 +756,16 @@
     var status = d.getElementById("music_youtube_status");
     var volume = d.getElementById("music_volume");
     var yt_row = d.getElementById("music-youtube-row");
+    var tracks_row = d.getElementById("music-tracks-row");
+    var allow = d.getElementById("music_youtube_allow");
+    if (allow) {
+      allow.addEventListener("click", function () {
+        ask_youtube_access(function (ok) {
+          if (ok) sync();
+        });
+      });
+    }
+    refresh_youtube_access();
     if (!enabled || !source || !link || !volume) return;
 
     enabled.checked = settings.enabled;
@@ -564,8 +775,11 @@
 
     function show_rows() {
       if (yt_row) yt_row.style.display = source.value === "youtube" ? "flex" : "none";
+      if (tracks_row) tracks_row.style.display = source.value === "builtin" ? "flex" : "none";
+      if (source.value !== "builtin") stop_preview();
     }
     show_rows();
+    render_tracks();
 
     enabled.addEventListener("change", function () {
       settings.enabled = enabled.checked;
@@ -621,8 +835,23 @@
   window.addEventListener("load", function () {
     hookup_settings();
     setInterval(sync, 500);
-    ["pointerdown", "keydown"].forEach(function (type) {
-      document.addEventListener(type, unlock, true);
-    });
+    listen_for_input(document);
   });
+
+  // Clicks and key presses unlock audio (and can ask for youtube.com access).
+  // The timer can move into Chrome's floating window, which is a separate
+  // document, so listen there too.
+  function listen_for_input(d) {
+    if (!d || d.__keytimerMusicInput) return;
+    d.__keytimerMusicInput = true;
+    // Closing or hiding the window ends a preview too
+    d.addEventListener("visibilitychange", function () {
+      if (d.visibilityState === "hidden") stop_preview();
+    });
+    var w = d.defaultView;
+    if (w) w.addEventListener("pagehide", stop_preview);
+    ["pointerdown", "keydown"].forEach(function (type) {
+      d.addEventListener(type, unlock, true);
+    });
+  }
 })();
